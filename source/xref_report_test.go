@@ -150,3 +150,15 @@ func TestM04RecognizesWindowsPathTypes(t *testing.T) {
 		}
 	}
 }
+
+func TestM04CallsCommandDirectlyForAutoCAD2014(t *testing.T) {
+	lisp, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const directCall = `(command "_.-XREF" "_Path" name new)`
+	if !strings.Contains(string(lisp), directCall) ||
+		strings.Contains(string(lisp), "vl-catch-all-apply 'command") {
+		t.Fatal("AutoCAD 2014 XREF path changes must call COMMAND directly")
+	}
+}

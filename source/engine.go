@@ -730,7 +730,7 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 		}
 		scriptText = trust + scriptText + "(setvar \"TRUSTEDPATHS\" cdrp:trusted)\n"
 	}
-	scr, e := toANSI(scriptText + "_.QUIT\n_N\n")
+	scr, e := toANSI(scriptText + "_.QUIT\n_Y\n")
 	if e != nil {
 		return "", e
 	}

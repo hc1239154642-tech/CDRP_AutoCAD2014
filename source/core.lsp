@@ -236,15 +236,16 @@
 
 ; 2014 documented -XREF Path option, changes only the saved path of the
 ; existing XREF definition. No detach/attach, no transform modifications.
-(defun cdrp:apply-xref (rule / name old new result data saved)
+(defun cdrp:apply-xref (rule / name old new data saved)
   (setq name (nth 0 rule) old (nth 2 rule) new (nth 3 rule))
-  (setq result (vl-catch-all-apply 'command (list "_.-XREF" "_Path" name new)))
+  ; AutoCAD 2014 requires COMMAND to be called directly from this function.
+  ; cdrp:run catches errors from cdrp:apply and records a failed result.
+  (command "_.-XREF" "_Path" name new)
   (setq data (tblsearch "BLOCK" name)
         saved (cdrp:str (cdr (assoc 1 data))))
   ; CAD may normalize the requested path. The controller verifies its
   ; destination after reopen before marking this copy successful.
-  (if (or (vl-catch-all-error-p result)
-          (null data)
+  (if (or (null data)
           (= saved "")
           (and (= saved old) (/= (strcase saved) (strcase new))))
     (progn (cdrp:log (list "ERROR" "XREF_REPATH_NOT_CONFIRMED" name)) nil)
