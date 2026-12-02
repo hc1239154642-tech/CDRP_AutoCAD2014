@@ -1,0 +1,118 @@
+name: CAD Drawing Repair Pro CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go-and-static:
+    name: Go tests, UI and AutoLISP contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: source/go.mod
+          cache: true
+          cache-dependency-path: source/go.sum
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check Go formatting
+        shell: bash
+        run: |
+          files="$(find source -type f -name '*.go' -print)"
+          test -n "$files"
+          unformatted="$(gofmt -l $files)"
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Run Go unit and integration tests
+        working-directory: source
+        run: go test -count=1 -timeout=60s ./...
+
+      - name: Run Go race tests
+        working-directory: source
+        run: go test -race -count=1 -timeout=60s ./...
+
+      - name: Run go vet
+        working-directory: source
+        run: go vet ./...
+
+      - name: Verify UI copies and JavaScript syntax
+        shell: bash
+        run: |
+          cmp --silent source/UI_index.html source/ui/index.html
+          node <<'NODE'
+          const fs = require('fs');
+          for (const path of ['source/UI_index.html', 'source/ui/index.html']) {
+            const html = fs.readFileSync(path, 'utf8');
+            const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
+            if (!scripts.length) throw new Error(path + ': no inline script found');
+            scripts.forEach((match, i) => {
+              try { new Function(match[1]); }
+              catch (error) { throw new Error(path + ' script ' + i + ': ' + error.message); }
+            });
+          }
+          NODE
+
+      - name: Verify AutoLISP parenthesis balance
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+
+          path = Path('source/core.lsp')
+          source = path.read_text(encoding='utf-8')
+          depth = 0
+          minimum = 0
+          in_string = False
+          escaped = False
+          in_comment = False
+          for char in source:
+              if in_comment:
+                  if char == '\\n':
+                      in_comment = False
+                  continue
+              if in_string:
+                  if escaped:
+                      escaped = False
+                      continue
+                  if char == '\\\\':
+                      escaped = True
+                      continue
+                  if char == '"':
+                      in_string = False
+                  continue
+              if char == ';':
+                  in_comment = True
+              elif char == '"':
+                  in_string = True
+              elif char == '(':
+                  depth += 1
+              elif char == ')':
+                  depth -= 1
+                  minimum = min(minimum, depth)
+          if depth != 0 or minimum < 0 or in_string:
+              raise SystemExit(f'AutoLISP balance failed: depth={depth}, minimum={minimum}, in_string={in_string}')
+          print('AutoLISP parentheses and strings balanced')
+          PY
+
+      - name: Cross-build Windows x64 and x86
+        working-directory: source
+        shell: bash
+        run: |
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/cdrp-x64.exe" .
+          GOOS=windows GOARCH=386 CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/cdrp-x86.exe" .
