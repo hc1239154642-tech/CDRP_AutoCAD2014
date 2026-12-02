@@ -861,3 +861,27 @@ func TestModelFramesUseOuterBorderForEachXrefInsertion(t *testing.T) {
 		t.Fatalf("expected one outer outline per insertion, got %+v", frames)
 	}
 }
+
+
+func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
+	core, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(core)
+	start := strings.Index(source, "(defun c:CDRP_SCAN")
+	if start < 0 {
+		t.Fatal("interactive CDRP_SCAN command is missing")
+	}
+	end := strings.Index(source[start:], "\n\n(princ")
+	if end < 0 {
+		t.Fatal("interactive CDRP_SCAN command boundary is missing")
+	}
+	body := source[start : start+end]
+	guard := strings.Index(body, `(getvar "DBMOD")`)
+	report := strings.Index(body, "(setq report")
+	scan := strings.Index(body, `(cdrp:run "SCAN"`)
+	if guard < 0 || report < 0 || scan < 0 || guard > report || guard > scan {
+		t.Fatal("CDRP_SCAN must reject unsaved drawings before creating or writing the scan report")
+	}
+}
