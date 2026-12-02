@@ -167,8 +167,12 @@ func TestSiblingOutputPreservesSourceAndDirectory(t *testing.T) {
 	if err := copyFile(src, p); err != nil {
 		t.Fatal(err)
 	}
+	backup := filepath.Join(root, "structure_修复_0002.bak")
+	if err := os.WriteFile(backup, []byte("PREVIOUS"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	second, err := siblingOutputPath(src)
-	if err != nil || filepath.Base(second) != "structure_修复_0002.dwg" {
+	if err != nil || filepath.Base(second) != "structure_修复_0003.dwg" {
 		t.Fatalf("collision: %s", second)
 	}
 	b, _ := os.ReadFile(src)

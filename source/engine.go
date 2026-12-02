@@ -991,11 +991,19 @@ func numberedCopyPath(folder, source, suffix string) (string, error) {
 			extra = fmt.Sprintf("_%04d", n)
 		}
 		path := filepath.Join(folder, stem+suffix+extra+".dwg")
-		if _, err := os.Lstat(path); os.IsNotExist(err) {
-			return path, nil
-		} else if err != nil {
+		if _, err := os.Lstat(path); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
 			return "", err
 		}
+		if suffix == "_修复" {
+			if _, err := os.Lstat(drawingBackupPath(path)); err == nil {
+				continue
+			} else if !os.IsNotExist(err) {
+				return "", err
+			}
+		}
+		return path, nil
 	}
 	return "", errors.New("输出副本编号已耗尽")
 }
@@ -1036,6 +1044,27 @@ func requiresSiblingCopy(p Plan) bool {
 }
 func siblingOutputPath(src string) (string, error) {
 	return numberedCopyPath(filepath.Dir(src), src, "_修复")
+}
+
+func drawingBackupPath(dwg string) string {
+	return strings.TrimSuffix(dwg, filepath.Ext(dwg)) + ".bak"
+}
+
+func removeRedundantDrawingBackup(path, sourceChecksum string) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	checksum, err := shaFile(path)
+	if err != nil || checksum != sourceChecksum {
+		return
+	}
+	latest, err := os.Lstat(path)
+	if err == nil && os.SameFile(info, latest) && latest.ModTime().Equal(info.ModTime()) {
+		// The verified DWG is the deliverable. This backup is byte-identical
+		// to the still-present source, and this pathname was free before save.
+		_ = os.Remove(path)
+	}
 }
 
 func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (output string, failure error) {
@@ -1100,6 +1129,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if after != p.Scan.Checksum {
 		return dst, errors.New("处理期间源 DWG 变化，已将副本隔离")
 	}
+	removeRedundantDrawingBackup(drawingBackupPath(dst), p.Scan.Checksum)
 	return dst, nil
 }
 func plotRisks(s Scan, expected string) []string {

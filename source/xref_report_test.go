@@ -35,6 +35,8 @@ mode, report = re.search(r'\(cdrp:run "([^"]+)" "([^"]+)"', job).groups()
 saved = path.read_text()
 if mode == 'APPLY':
     new_path = re.search(r'\("FRAME" "DIRECT" "old.dwg" "([^"]+)"\)', job)[1]
+    backup = os.environ.get('CDRP_MOCK_BACKUP', saved)
+    path.with_suffix('.bak').write_text(backup)
     path.write_text(new_path)
     pathlib.Path(report).write_text('SAVED\tCOMMAND_COMPLETED\nRESULT\tAPPLIED\n')
 else:
@@ -95,6 +97,9 @@ else:
 				if err != nil || out != filepath.Join(root, "host_修复.dwg") {
 					t.Fatalf("out=%s err=%v", out, err)
 				}
+				if _, err := os.Stat(drawingBackupPath(out)); !os.IsNotExist(err) {
+					t.Fatalf("redundant backup still exists: %v", err)
+				}
 			} else if err == nil || !strings.Contains(err.Error(), test.errorText) ||
 				!strings.HasPrefix(filepath.Base(out), "host_待复核") {
 				t.Fatalf("out=%s err=%v", out, err)
@@ -107,6 +112,15 @@ else:
 				t.Fatalf("original=%s err=%v", original, readErr)
 			}
 		})
+	}
+	t.Setenv("CDRP_MOCK_BACKUP", "distinct backup")
+	out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(drawingBackupPath(out))
+	if err != nil || string(backup) != "distinct backup" {
+		t.Fatalf("distinct backup must be preserved: %q %v", backup, err)
 	}
 }
 
