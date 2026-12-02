@@ -71,13 +71,19 @@
             (setq out (strcat out (if (= out "") "" ",") value)))))))
   out)
 
-(defun cdrp:proxy-bytes (ed / item total)
-  (setq total 0)
+(defun cdrp:proxy-bytes (ed / item total hex-length valid)
+  ; DXF 310 values are hexadecimal text: two characters represent one byte.
+  (setq total 0 valid T)
   (foreach item ed
     (if (= (car item) 310)
       (if (= (type (cdr item)) 'STR)
-        (setq total (+ total (strlen (cdr item)))))))
-  (itoa total))
+        (progn
+          (setq hex-length (strlen (cdr item)))
+          (if (= (rem hex-length 2) 0)
+            (setq total (+ total (fix (/ hex-length 2.0))))
+            (setq valid nil)))
+        (setq valid nil))))
+  (if valid (itoa total) "UNKNOWN"))
 
 (defun cdrp:text-or-unknown (ed owner en / typ han txt width cls apps bytes reason)
   (setq typ (cdr (assoc 0 ed)) han (cdr (assoc 5 ed)))
