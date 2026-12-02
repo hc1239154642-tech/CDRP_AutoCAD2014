@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,6 +115,7 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/cancel", a.apiCancel)
 	mux.HandleFunc("/api/export", a.apiExport)
 	mux.HandleFunc("/api/m06-script", a.apiM06Script)
+	mux.HandleFunc("/api/m06-frame", a.apiM06Frame)
 	mux.HandleFunc("/api/exit", a.apiExit)
 	return mux
 }
@@ -820,4 +822,34 @@ func (a *AppServer) apiM06Script(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=us-ascii")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Write(data)
+}
+
+func (a *AppServer) apiM06Frame(w http.ResponseWriter, r *http.Request) {
+	if !a.authorize(w, r) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	base := r.URL.Query().Get("base")
+	sizes := map[string][2]int{"A0": {1189, 841}, "A1": {841, 594}, "A2": {594, 420}, "A3": {420, 297}}
+	size, known := sizes[base]
+	quarters, err := strconv.Atoi(r.URL.Query().Get("quarters"))
+	if !known || err != nil || quarters < 0 || quarters > 8 {
+		jsonError(w, http.StatusBadRequest, "请选择 A0 至 A3 及 0 至 2 倍加长档位")
+		return
+	}
+	length := float64(size[0]*(4+quarters)) / 4
+	short := size[1]
+	lengthText := strconv.FormatFloat(length, 'f', -1, 64)
+	data, err := assets.ReadFile("m06_frame_template.dxf")
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "图框模板未嵌入")
+		return
+	}
+	filename := fmt.Sprintf("CDRP_%s_%sx%dmm.dxf", base, lengthText, short)
+	w.Header().Set("Content-Type", "application/dxf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	fmt.Fprint(w, strings.NewReplacer("98765.125", lengthText, "87654.375", strconv.Itoa(short)).Replace(string(data)))
 }

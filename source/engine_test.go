@@ -658,3 +658,36 @@ func TestXrefChoicesPerDwgAndExactSavedPath(t *testing.T) {
 		t.Fatalf("stale saved path accepted %+v %v", p3, err)
 	}
 }
+
+func TestM06ExtendedFrameDownload(t *testing.T) {
+	handler := newAppServer("secret", "core.lsp").route()
+	for _, test := range []struct {
+		query, key, filename, long, short string
+		status                            int
+	}{
+		{"base=A2&quarters=1", "", "", "", "", 401},
+		{"base=A4&quarters=2", "secret", "", "", "", 400},
+		{"base=A2&quarters=9", "secret", "", "", "", 400},
+		{"base=A0&quarters=8", "secret", "CDRP_A0_3567x841mm.dxf", "3567", "841", 200},
+		{"base=A1&quarters=5", "secret", "CDRP_A1_1892.25x594mm.dxf", "1892.25", "594", 200},
+		{"base=A2&quarters=2", "secret", "CDRP_A2_891x420mm.dxf", "891", "420", 200},
+		{"base=A3&quarters=1", "secret", "CDRP_A3_525x297mm.dxf", "525", "297", 200},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/m06-frame?"+test.query, nil)
+		req.Header.Set("X-CDRP-Key", test.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != test.status {
+			t.Fatalf("%s: status %d, want %d", test.query, rec.Code, test.status)
+		}
+		if test.status != 200 {
+			continue
+		}
+		body := strings.ReplaceAll(rec.Body.String(), "\r\n", "\n")
+		if !strings.Contains(rec.Header().Get("Content-Disposition"), test.filename) ||
+			strings.Count(body, "\n 10\n"+test.long+"\n") < 2 ||
+			strings.Count(body, "\n 20\n"+test.short+"\n") < 2 {
+			t.Fatalf("%s: wrong frame name or geometry", test.query)
+		}
+	}
+}

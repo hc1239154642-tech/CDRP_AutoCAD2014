@@ -75,6 +75,23 @@
     <div><label for="quickPlotStyle">打印样式（CTB/STB）</label><input type="text" id="quickPlotStyle" placeholder="例如 monochrome.ctb"></div>
     <div><label for="quickPlotScale">比例</label><input type="text" id="quickPlotScale" placeholder="例如 1:100 或布满图纸"></div>
   </div>
+  <fieldset style="margin:10px 0">
+    <legend>A 系列加长图框</legend>
+    <div class="two">
+      <div><label for="frameBase">基准纸号</label><select id="frameBase"><option>A0</option><option>A1</option><option selected>A2</option><option>A3</option></select></div>
+      <div><label for="frameExtension">长边加长</label><select id="frameExtension"></select></div>
+    </div>
+    <p id="frameDimensions" class="hint" aria-live="polite"></p>
+    <div class="row wrap">
+      <button type="button" onclick="useFramePaper()">用于出图设置单</button>
+      <button type="button" onclick="downloadFrame()">下载图框 DXF</button>
+    </div>
+    <div class="two">
+      <div><label for="frameDeviceWidth">驱动纸张边长一（mm）</label><input id="frameDeviceWidth" type="number" min="0" step="any"></div>
+      <div><label for="frameDeviceHeight">驱动纸张边长二（mm）</label><input id="frameDeviceHeight" type="number" min="0" step="any"></div>
+    </div>
+    <p id="frameMatch" class="hint" aria-live="polite"></p>
+  </fieldset>
   <div class="row wrap" style="margin-top:10px">
     <button onclick="copyQPlot('command')">复制 QPlot 命令</button>
     <button id="quickPlotCopies" onclick="copyQPlot('drawings')" disabled>复制所选 DWG 路径</button>
@@ -325,6 +342,39 @@ function selectQuickPlotMatches(on){
   for(const path of quickPlotMatches())on?chosen.add(path):chosen.delete(path);
   renderQuickPlot();
 }
+const frameBaseSizes={A0:[1189,841],A1:[841,594],A2:[594,420],A3:[420,297]};
+function selectedFrame(){
+  const base=$('frameBase').value, quarters=Number($('frameExtension').value);
+  const [long,short]=frameBaseSizes[base];
+  return {base,quarters,long:long*(4+quarters)/4,short,label:quarters?base+'+'+quarters/4:base};
+}
+function framePaperText(frame){
+  return frame.label+' · '+frame.long+' × '+frame.short+' mm';
+}
+function updateFrameDimensions(){
+  const frame=selectedFrame();
+  $('frameDimensions').textContent=framePaperText(frame);
+  const width=Number($('frameDeviceWidth').value), height=Number($('frameDeviceHeight').value);
+  $('frameMatch').textContent=width>0&&height>0
+    ? Math.max(width,height)===frame.long&&Math.min(width,height)===frame.short
+      ? '驱动纸张与图框尺寸一致。'
+      : '驱动纸张尺寸不符，目标为 '+frame.long+' × '+frame.short+' mm。'
+    : '核对 Extra 或自定义纸张时，输入驱动显示的实际毫米数。';
+}
+function useFramePaper(){
+  $('quickPlotPaper').value=framePaperText(selectedFrame());
+}
+async function downloadFrame(){
+  const frame=selectedFrame();
+  try{
+    const response=await fetch('/api/m06-frame?base='+frame.base+'&quarters='+frame.quarters,{headers:{'X-CDRP-Key':KEY}});
+    if(!response.ok)throw Error('无法下载图框 DXF');
+    const url=URL.createObjectURL(await response.blob()), link=node('a');
+    link.href=url;link.download='CDRP_'+frame.base+'_'+frame.long+'x'+frame.short+'mm.dxf';
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){$('quickPlotStatus').textContent=e.message}
+}
 function quickPlotSettings(){
   const frames=$('quickPlotMode').value==='frames';
   const kinds=[...$('quickPlotKinds').querySelectorAll('input[type=checkbox]:checked')].map(box=>box.value);
@@ -390,5 +440,13 @@ $('xrefMode').addEventListener('change',()=>{xrefChecked.clear();renderCatalog(l
 $('quickPlotSource').addEventListener('change',renderQuickPlot);
 $('quickPlotFilter').addEventListener('input',renderQuickPlot);
 $('quickPlotMode').addEventListener('change',()=>{$('quickPlotKinds').disabled=$('quickPlotMode').value!=='frames'});
+for(let i=0;i<=8;i++){
+  const option=node('option',i?'+'+i/4+' 倍':'标准尺寸');
+  option.value=String(i);$('frameExtension').append(option);
+}
+for(const id of ['frameBase','frameExtension','frameDeviceWidth','frameDeviceHeight']){
+  $(id).addEventListener('input',updateFrameDimensions);
+}
+updateFrameDimensions();
 renderRules();updateActions();setup();
 </script></body></html>
