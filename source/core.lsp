@@ -223,7 +223,7 @@
            (cdrp:log (list "TEXT_CHANGED" han typ (nth 2 rule) val)) T)
     nil))
 
-(defun cdrp:xref-check (rule / name typ old new data flags)
+(defun cdrp:xref-check (rule / name typ old new data flags size-check)
   (setq name (nth 0 rule) typ (nth 1 rule) old (nth 2 rule) new (nth 3 rule)
         data (tblsearch "BLOCK" name)
         flags (if data (cdr (assoc 70 data)) 0))
@@ -234,7 +234,9 @@
         ((/= (cdrp:str (cdr (assoc 1 data))) old) "XREF_PATH_CHANGED_FROM_SCAN")
         ((/= (strcase (vl-filename-extension new)) ".DWG") "XREF_TARGET_NOT_DWG")
         ((not (findfile new)) "XREF_TARGET_NOT_FOUND")
-        (T nil)))
+        (T
+          (setq size-check (cdrp_xref_check_size name new))
+          (cond ((= size-check "OK") nil) (size-check size-check) (T "XREF_FRAME_SIZE_UNKNOWN")))))
 
 ; 2014 documented -XREF Path option, changes only the saved path of the
 ; existing XREF definition. No detach/attach, no transform modifications.
@@ -254,7 +256,7 @@
     (progn (cdrp:log (list "XREF_CHANGED" name old saved)) T)))
 
 ; Validate the COMPLETE batch before any entmod. Save only if all edits succeed.
-(defun cdrp:apply (font-rules text-rules xref-rules / rule why ok)
+(defun cdrp:apply (font-rules text-rules xref-rules / rule why ok eligible changed)
   (setq ok T)
   (foreach rule font-rules
     (setq why (cdrp:font-check rule))
@@ -264,14 +266,19 @@
     (if why (progn (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
   (foreach rule xref-rules
     (setq why (cdrp:xref-check rule))
-    (if why (progn (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
-  (if ok
+    (cond
+      ((not why) (setq eligible (cons rule eligible)))
+      ((wcmatch why "XREF_FRAME_SIZE_MISMATCH*,XREF_FRAME_SIZE_UNKNOWN*")
+       (cdrp:log (list "XREF_SKIPPED" (nth 0 rule) why)))
+      (T (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
+  (setq changed (or font-rules text-rules eligible))
+  (if (and ok changed)
     (progn
       (foreach rule font-rules
         (if (not (cdrp:apply-font rule)) (setq ok nil)))
       (foreach rule text-rules
         (if (not (cdrp:apply-text rule)) (setq ok nil)))
-      (foreach rule xref-rules
+      (foreach rule (reverse eligible)
         (if (and ok (not (cdrp:apply-xref rule))) (setq ok nil)))
       (if ok
         (progn
@@ -280,7 +287,7 @@
             (cdrp:log (list "SAVED" "COMMAND_COMPLETED"))
             (progn (cdrp:log (list "ERROR" "DRAWING_STILL_MODIFIED_AFTER_SAVE"))
                    (setq ok nil)))))))
-  (cdrp:log (list "RESULT" (if ok "APPLIED" "FAILED")))
+  (cdrp:log (list "RESULT" (cond ((not ok) "FAILED") (changed "APPLIED") (T "SKIPPED"))))
   ok)
 
 ; The user-facing CDRP_SCAN command also works in interactive AutoCAD 2014.

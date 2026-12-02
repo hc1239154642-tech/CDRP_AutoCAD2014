@@ -102,9 +102,10 @@ type Change struct {
 	NewWidth string `json:"new_width"`
 }
 type Plan struct {
-	Scan     Scan     `json:"scan"`
-	Changes  []Change `json:"changes"`
-	Warnings []string `json:"warnings"`
+	SkippedXrefs []string `json:"-"`
+	Scan         Scan     `json:"scan"`
+	Changes      []Change `json:"changes"`
+	Warnings     []string `json:"warnings"`
 }
 type Options struct {
 	OnlyMissing   bool         `json:"only_missing"`
@@ -717,6 +718,9 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	}
 	report := ""
 	dll, _ := parent.Value(xrefReportKey{}).(string)
+	if mode == "APPLY" && hasXrefChange(changes) && dll == "" {
+		return "", errors.New("缺少图框尺寸校验模块，未执行 XREF 替换")
+	}
 	if dll != "" && mode == "SCAN" {
 		report = filepath.Join(folder, "xref_found.tsv")
 		exp += "(command \"CDRP_XREF_REPORT\")\n"
@@ -734,7 +738,7 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	}
 	scriptText := "(load " + quoted + ")\n"
 	if dll != "" {
-		trust, err := xrefReaderExpression(core, folder, dll, mode == "SCAN")
+		trust, err := xrefReaderExpression(core, folder, dll, mode == "SCAN" || hasXrefChange(changes))
 		if err != nil {
 			return "", err
 		}
@@ -993,8 +997,14 @@ func safeOutputPath(outputRoot, source string) (string, error) {
 	return numberedCopyPath(folder, source, "_修复")
 }
 
+var verifiedCopyFilename = regexp.MustCompile(`(?i)_(修复|CDRP_FIXED)(_[0-9]{4})?\.dwg$`)
+
 func numberedCopyPath(folder, source, suffix string) (string, error) {
-	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
+	base := filepath.Base(source)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	if marker := verifiedCopyFilename.FindStringIndex(base); marker != nil {
+		stem = base[:marker[0]]
+	}
 	for n := 1; n < 10000; n++ {
 		extra := ""
 		if n > 1 {
@@ -1077,7 +1087,34 @@ func removeRedundantDrawingBackup(path, sourceChecksum string) {
 	}
 }
 
-func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (output string, failure error) {
+func omitSkippedXrefs(plan *Plan, raw string) {
+	skipped := map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		parts := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(parts) == 3 && parts[0] == "XREF_SKIPPED" {
+			reason := unesc(parts[2])
+			if strings.HasPrefix(reason, "XREF_FRAME_SIZE_") {
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_MISMATCH", "图框规格不同", 1)
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_UNKNOWN", "无法确认图框规格", 1)
+				skipped[unesc(parts[1])] = reason
+			}
+		}
+	}
+	if len(skipped) == 0 {
+		return
+	}
+	changes := make([]Change, 0, len(plan.Changes))
+	for _, change := range plan.Changes {
+		if reason, ok := skipped[change.Name]; ok && change.Kind == "XREF" {
+			plan.SkippedXrefs = append(plan.SkippedXrefs, change.Name+"："+reason)
+			continue
+		}
+		changes = append(changes, change)
+	}
+	plan.Changes = changes
+}
+
+func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (output string, failure error) {
 	if len(p.Changes) == 0 {
 		return "", errors.New("没有待写入变更")
 	}
@@ -1089,7 +1126,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 		return "", errors.New("扫描后原图已发生变化，拒绝执行")
 	}
 	var dst string
-	if (p.Scan.XrefReported && hasXrefChange(p.Changes)) || requiresSiblingCopy(p) {
+	if (p.Scan.XrefReported && hasXrefChange(p.Changes)) || requiresSiblingCopy(*p) {
 		dst, e = siblingOutputPath(p.Scan.Source)
 	} else {
 		dst, e = safeOutputPath(outdir, p.Scan.Source)
@@ -1121,6 +1158,13 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if e != nil {
 		return dst, e
 	}
+	omitSkippedXrefs(p, raw)
+	if len(p.Changes) == 0 && len(p.SkippedXrefs) > 0 && strings.Contains(raw, "RESULT\tSKIPPED") {
+		if err := os.Remove(dst); err != nil {
+			return dst, err
+		}
+		return "", nil
+	}
 	if !strings.Contains(raw, "SAVED\tCOMMAND_COMPLETED") || !strings.Contains(raw, "RESULT\tAPPLIED") {
 		return dst, errors.New("AutoCAD 未确认保存：" + trimStr(raw, 700))
 	}
@@ -1128,7 +1172,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if e != nil {
 		return dst, e
 	}
-	errs := verifyPlan(p, post)
+	errs := verifyPlan(*p, post)
 	if len(errs) > 0 {
 		return dst, fmt.Errorf("重开回读失败：%s", strings.Join(errs[:min(len(errs), 8)], "; "))
 	}

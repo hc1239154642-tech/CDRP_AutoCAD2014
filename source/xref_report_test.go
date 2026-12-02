@@ -92,7 +92,7 @@ else:
 	} {
 		t.Run(test.fault, func(t *testing.T) {
 			t.Setenv("CDRP_MOCK_FAULT", test.fault)
-			out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", plan)
+			out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", &plan)
 			if test.errorText == "" {
 				if err != nil || out != filepath.Join(root, "host_修复.dwg") {
 					t.Fatalf("out=%s err=%v", out, err)
@@ -114,7 +114,7 @@ else:
 		})
 	}
 	t.Setenv("CDRP_MOCK_BACKUP", "distinct backup")
-	out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", plan)
+	out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", &plan)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,5 +180,31 @@ func TestM04CallsCommandDirectlyForAutoCAD2014(t *testing.T) {
 	if !strings.Contains(string(lisp), directCall) ||
 		strings.Contains(string(lisp), "vl-catch-all-apply 'command") {
 		t.Fatal("AutoCAD 2014 XREF path changes must call COMMAND directly")
+	}
+}
+
+func TestA2ReplacementKeepsExtendedReference(t *testing.T) {
+	old := Scan{XrefReported: true, Xrefs: []Xref{
+		{Name: "A2", SavedPath: "A2-old.dwg", Kind: "DIRECT", Flags: "4", Status: "Resolved"},
+		{Name: "A2+3/4", SavedPath: "A2-075.dwg", Kind: "DIRECT", Flags: "4", Status: "Resolved"},
+	}}
+	target := filepath.Join(t.TempDir(), "A2.dwg")
+	plan := Plan{Scan: old, Changes: []Change{
+		{Kind: "XREF", Name: "A2", New: target},
+		{Kind: "XREF", Name: "A2+3/4", New: target},
+	}}
+	omitSkippedXrefs(&plan, "XREF_SKIPPED\tA2+3/4\tXREF_FRAME_SIZE_MISMATCH: 1039.5 x 420 -> 594 x 420\r\n")
+	if len(plan.Changes) != 1 || plan.Changes[0].Name != "A2" || len(plan.SkippedXrefs) != 1 {
+		t.Fatalf("unexpected effective plan: %+v", plan)
+	}
+	post := old
+	post.Xrefs = append([]Xref(nil), old.Xrefs...)
+	post.Xrefs[0].SavedPath, post.Xrefs[0].FoundAt = target, target
+	if failures := verifyPlan(plan, post); len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	post.Xrefs[1].SavedPath = target
+	if failures := verifyPlan(plan, post); len(failures) == 0 {
+		t.Fatal("changed extended frame was not detected")
 	}
 }

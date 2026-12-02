@@ -394,7 +394,7 @@ func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	if len(plan.Changes) != 1 {
 		t.Fatal(plan)
 	}
-	dest, e := applyPlan(context.Background(), console, "core.lsp", filepath.Join(root, "output"), plan)
+	dest, e := applyPlan(context.Background(), console, "core.lsp", filepath.Join(root, "output"), &plan)
 	if e != nil {
 		t.Fatal(e)
 	}

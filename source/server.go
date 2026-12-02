@@ -259,7 +259,7 @@ func (a *AppServer) apiAdd(w http.ResponseWriter, r *http.Request) {
 	candidates := []string{}
 	if st.IsDir() {
 		candidates, e = discoverDWG(p, req.Recursive)
-	} else if safeDWG(p) {
+	} else if safeDWG(p) || verifiedCopyFilename.MatchString(filepath.Base(p)) {
 		candidates = []string{p}
 	} else {
 		jsonError(w, 400, "请选择 DWG 文件或文件夹")
@@ -781,9 +781,11 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NO_CHANGE", Note: "没有需要修改的对象"})
 			continue
 		}
-		dst, e := applyPlan(ctx, console, core, out, p)
+		dst, e := applyPlan(ctx, console, core, out, &p)
 		if e != nil {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NEEDS_REVIEW", Output: dst, Count: len(p.Changes), Note: e.Error()})
+		} else if len(p.Changes) == 0 && len(p.SkippedXrefs) > 0 {
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NO_CHANGE", Note: "保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")})
 		} else if p.Scan.XrefReported && hasXrefChange(p.Changes) {
 			var verified []string
 			for _, change := range p.Changes {
@@ -791,7 +793,11 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 					verified = append(verified, change.Name+" → "+change.New)
 				}
 			}
-			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: "重开验证通过，Found At：\n" + strings.Join(verified, "\n")})
+			note := "重开验证通过，Found At：\n" + strings.Join(verified, "\n")
+			if len(p.SkippedXrefs) > 0 {
+				note += "\n保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")
+			}
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note})
 		} else {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "POSTSCAN_PASSED_NOT_CAD_ACCEPTED", Output: dst, Count: len(p.Changes), Note: "已回读字段核对；仍需 AutoCAD 图形与打印实机复查"})
 		}
