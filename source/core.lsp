@@ -76,7 +76,7 @@
   (foreach item ed
     (if (= (car item) 310)
       (if (= (type (cdr item)) 'STR)
-        (setq total (+ total (strlen (cdr item))))))
+        (setq total (+ total (strlen (cdr item)))))))
   (itoa total))
 
 (defun cdrp:text-or-unknown (ed owner en / typ han txt width cls apps bytes reason)
