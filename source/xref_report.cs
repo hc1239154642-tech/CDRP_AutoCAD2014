@@ -158,7 +158,7 @@ namespace Cdrp
                     Point2d oldSize, newSize;
                     if (!TryFrameSize(source, out oldSize) || !TryFrameSize(replacement, out newSize))
                         return "XREF_FRAME_SIZE_UNKNOWN: no measurable 2D model geometry";
-                    if (!SameLength(oldSize.X, newSize.X) || !SameLength(oldSize.Y, newSize.Y))
+                    if (!SameFrameSize(oldSize, newSize))
                         return String.Format(CultureInfo.InvariantCulture,
                             "XREF_FRAME_SIZE_MISMATCH: {0:0.###} x {1:0.###} -> {2:0.###} x {3:0.###}",
                             oldSize.X, oldSize.Y, newSize.X, newSize.Y);
@@ -168,9 +168,20 @@ namespace Cdrp
             catch (System.Exception ex) { return "XREF_FRAME_SIZE_UNKNOWN: " + ex.Message; }
         }
 
-        private static bool SameLength(double oldLength, double newLength)
+        private static bool SameFrameSize(Point2d oldSize, Point2d newSize)
         {
-            return Math.Abs(oldLength - newLength) <= Math.Max(oldLength, newLength) * 0.005;
+            // The measurement includes all visible model geometry, including the title block.
+            // Keep the long-edge tolerance tight to preserve the extension length.
+            const double longEdgeTolerance = 0.005;
+            const double shortEdgeTolerance = 0.0125;
+            bool widthIsLongEdge = oldSize.X >= oldSize.Y;
+            return SameLength(oldSize.X, newSize.X, widthIsLongEdge ? longEdgeTolerance : shortEdgeTolerance) &&
+                   SameLength(oldSize.Y, newSize.Y, widthIsLongEdge ? shortEdgeTolerance : longEdgeTolerance);
+        }
+
+        private static bool SameLength(double oldLength, double newLength, double tolerance)
+        {
+            return Math.Abs(oldLength - newLength) <= Math.Max(oldLength, newLength) * tolerance;
         }
 
         private static bool TryFrameSize(Database db, out Point2d size)
