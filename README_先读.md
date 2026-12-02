@@ -21,3 +21,12 @@ M04 在原图同目录打开临时扫描副本，以保留相对和无路径参�
 ## 开发与构建
 
 `source/` 包含 Go、AutoLISP、托管读取器和界面源码。使用 Go 1.23.2 或更新版本，运行 `source/BUILD_WINDOWS.bat` 重建 Windows EXE。原始的 M06 测试脚本以及开发参考仍随包提供。
+
+## M06 打图融合测试
+
+| CAD 环境 | M06 下载项 | 加载后的命令 |
+| --- | --- | --- |
+| AutoCAD 2014 图形界面 | 布局 PDF 插件 | `CDRP_PLOT_LAYOUTS` |
+| AutoCAD 2018 Windows x64 图形界面 | 批量打印与智能截屏插件 | `CDRP_M06_ADVANCED` 批量打印面板，`PLDY` 通用打印，`TKDY` 图框打印，`PPP` 或 `JPJP` 智能截屏，`FGZT` 分割图纸 |
+
+从「M06 打图」下载匹配版本的 LISP，再在 CAD 内用 `APPLOAD` 手动加载。高级插件使用上传的 v1.1 图框修复版作为功能实现。加载器在初始化前检查 AutoCAD 版本、Windows 和 x64 进程。高级插件包含原生 PDF DLL 和 PowerShell 辅助组件，支持的 CAD 配置及驱动仍需实机复测。首次测试请使用测试 DWG 和独立输出目录。

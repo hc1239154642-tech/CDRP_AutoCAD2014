@@ -729,12 +729,22 @@ func (a *AppServer) apiM06Script(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET only", 405)
 		return
 	}
-	data, e := assets.ReadFile("m06_layout_pdf.lsp")
+	var asset, filename string
+	switch r.URL.Query().Get("mode") {
+	case "", "layouts":
+		asset, filename = "m06_layout_pdf.lsp", "CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp"
+	case "advanced":
+		asset, filename = "m06_advanced_2018.lsp", "CDRP_2018_M06_ADVANCED_TEST.lsp"
+	default:
+		jsonError(w, 400, "未知 M06 下载模式")
+		return
+	}
+	data, e := assets.ReadFile(asset)
 	if e != nil {
 		jsonError(w, 500, "M06 源码未嵌入")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=us-ascii")
-	w.Header().Set("Content-Disposition", `attachment; filename="CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Write(data)
 }

@@ -549,6 +549,34 @@ func TestM06DownloadIsAuthProtectedAndAscii(t *testing.T) {
 	}
 }
 
+func TestM06AdvancedDownloadIsGuarded(t *testing.T) {
+	handler := newAppServer("secret", "core.lsp").route()
+	for _, tc := range []struct {
+		mode, key string
+		status    int
+	}{
+		{"advanced", "", http.StatusUnauthorized},
+		{"unknown", "secret", http.StatusBadRequest},
+		{"advanced", "secret", http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/m06-script?mode="+tc.mode, nil)
+		req.Header.Set("X-CDRP-Key", tc.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Fatalf("%s: got %d, want %d", tc.mode, rec.Code, tc.status)
+		}
+		if rec.Code == http.StatusOK {
+			body := rec.Body.String()
+			guard, startup := strings.Index(body, `(getvar "ACADVER")`), strings.Index(body, "(vl-load-com)")
+			if guard < 0 || startup <= guard || !strings.Contains(body, "c:CDRP_M06_ADVANCED") ||
+				!strings.Contains(rec.Header().Get("Content-Disposition"), "CDRP_2018_M06_ADVANCED_TEST.lsp") {
+				t.Fatal("advanced download lacks host guard or command entry point")
+			}
+		}
+	}
+}
+
 // Regression for the actual 7/7 SCAN_FAILED incident: AutoCAD may touch the
 // drawing passed to Core Console even during a nominally read-only scan.
 // The program must scan a disposable snapshot and leave the original pristine.
