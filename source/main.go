@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//go:embed core.lsp ui/index.html m06_layout_pdf.lsp m06_advanced_2018.lsp m06_frame_template.dxf xref_report.cs
+//go:embed core.lsp ui/index.html m06_layout_pdf.lsp m06_advanced_2018.lsp m06_frame_template.dxf m06_plot.cs xref_report.cs
 var assets embed.FS
 var htmlUI string
 

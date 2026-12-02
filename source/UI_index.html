@@ -36,8 +36,8 @@
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
-  <h3>AutoCAD 2014 · QPlot 出图前选择</h3>
-  <p class="hint">在这里选图纸和出图条件。复制所选路径后，在已安装打图精灵的 AutoCAD 图形界面运行 <code>QPlot</code>，在多文档打印中添加文件，并按下方条件设置识别和打印。</p>
+  <h3>AutoCAD 2014 · 批量布局出图</h3>
+  <p class="hint">选一次 DWG，在此读取本机设备和纸张，设置比例后直接批量输出 PDF。当前按图纸空间布局出图。</p>
   <label for="quickPlotSource">图纸来源</label>
   <select id="quickPlotSource">
     <option value="source">已导入 DWG</option>
@@ -51,30 +51,18 @@
     <span class="hint" id="quickPlotCount" aria-live="polite"></span>
   </div>
   <div class="scroll" style="max-height:180px"><div id="quickPlotFiles"></div></div>
-  <div class="two" style="margin-top:10px">
-    <div><label for="quickPlotSpace">打印空间</label><select id="quickPlotSpace">
-      <option>模型空间</option><option>图纸空间（布局）</option>
-    </select></div>
-    <div><label for="quickPlotMode">图框识别模式</label><select id="quickPlotMode">
-      <option value="frames">多图模式 · 分析图框</option><option value="range">按范围打印</option>
-    </select></div>
+  <div class="row wrap" style="margin-top:10px">
+    <button id="readPlotDevices" type="button" onclick="readPlotCatalog(document.getElementById('quickPlotDevice').value)">读取本机打印设备和样式</button>
+    <span class="hint" id="plotStyleMode"></span>
   </div>
-  <fieldset id="quickPlotKinds" style="margin:10px 0">
-    <legend>识别图框类型</legend>
-    <div class="row wrap">
-      <label><input type="checkbox" value="块参照或外部参照" checked>块参照或外部参照</label>
-      <label><input type="checkbox" value="连续多段线" checked>连续多段线</label>
-      <label><input type="checkbox" value="直线">直线</label>
-    </div>
-    <label for="quickPlotLayer">图框所在层（可选）</label>
-    <input type="text" id="quickPlotLayer">
-  </fieldset>
   <div class="two">
-    <div><label for="quickPlotDevice">打印机或 PC3</label><input type="text" id="quickPlotDevice" value="DWG To PDF.pc3"></div>
-    <div><label for="quickPlotPaper">纸张与方向</label><input type="text" id="quickPlotPaper" placeholder="例如 A3 横向"></div>
-    <div><label for="quickPlotStyle">打印样式（CTB/STB）</label><input type="text" id="quickPlotStyle" placeholder="例如 monochrome.ctb"></div>
-    <div><label for="quickPlotScale">比例</label><input type="text" id="quickPlotScale" placeholder="例如 1:100 或布满图纸"></div>
+    <div><label for="quickPlotDevice">打印机或 PC3</label><select id="quickPlotDevice"><option value="">请先读取设备</option></select></div>
+    <div><label for="quickPlotPaper">设备可用纸张</label><select id="quickPlotPaper"><option value="">请先选择设备</option></select></div>
+    <div><label for="quickPlotStyle">打印样式（CTB/STB）</label><select id="quickPlotStyle"><option value="">沿用各布局</option></select></div>
+    <div><label for="quickPlotScale">比例</label><input type="text" id="quickPlotScale" placeholder="留空沿用布局，或填写 1:100 / fit"></div>
   </div>
+  <label for="nativePlotOutput">PDF 输出目录</label>
+  <input type="text" id="nativePlotOutput" placeholder="例如 D:&#92;出图">
   <fieldset style="margin:10px 0">
     <legend>A 系列加长图框</legend>
     <div class="two">
@@ -83,7 +71,7 @@
     </div>
     <p id="frameDimensions" class="hint" aria-live="polite"></p>
     <div class="row wrap">
-      <button type="button" onclick="useFramePaper()">用于出图设置单</button>
+      <button type="button" onclick="useFramePaper()">匹配设备纸张</button>
       <button type="button" onclick="downloadFrame()">下载图框 DXF</button>
     </div>
     <div class="two">
@@ -93,11 +81,10 @@
     <p id="frameMatch" class="hint" aria-live="polite"></p>
   </fieldset>
   <div class="row wrap" style="margin-top:10px">
-    <button onclick="copyQPlot('command')">复制 QPlot 命令</button>
-    <button id="quickPlotCopies" onclick="copyQPlot('drawings')" disabled>复制所选 DWG 路径</button>
-    <button onclick="copyQPlot('settings')">复制出图设置单</button>
+    <button class="primary" id="nativePlotStart" onclick="startNativePlot()" disabled>确认并批量输出 PDF</button>
   </div>
   <p class="hint" id="quickPlotStatus" role="status"></p>
+  <div id="nativePlotResults"></div>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
   <button onclick="downloadM06(true)">下载批量打印与智能截屏插件</button>
   <p class="hint">在 AutoCAD 2018 图形界面用 APPLOAD 加载后运行 CDRP_M06_ADVANCED 打开批量打印面板。PLDY 通用打印，TKDY 图框打印，PPP / JPJP 智能截屏。</p>
@@ -318,7 +305,13 @@ function quickPlotPaths(){
 function updateQuickPlot(){
   const count=quickPlotPaths().length;
   $('quickPlotCount').textContent='已选 '+count+' / '+quickPlotDrawings().length+' 张';
-  $('quickPlotCopies').disabled=busy||count===0;
+  $('readPlotDevices').disabled=busy||count===0;
+  $('nativePlotStart').disabled=busy||count===0||!$('quickPlotPaper').value||
+    !/pdf/i.test($('quickPlotDevice').value)||!$('nativePlotOutput').value.trim()||
+    plotCatalogKey!==plotSelectionKey();
+  $('quickPlotDevice').disabled=busy;
+  $('quickPlotPaper').disabled=busy;
+  $('quickPlotStyle').disabled=busy;
 }
 function renderQuickPlot(){
   const list=$('quickPlotFiles'), chosen=quickPlotSelected[$('quickPlotSource').value];
@@ -362,7 +355,10 @@ function updateFrameDimensions(){
     : '核对 Extra 或自定义纸张时，输入驱动显示的实际毫米数。';
 }
 function useFramePaper(){
-  $('quickPlotPaper').value=framePaperText(selectedFrame());
+  const frame=selectedFrame();
+  const media=plotMedia.find(item=>Math.max(item.width,item.height)===frame.long && Math.min(item.width,item.height)===frame.short);
+  $('quickPlotStatus').textContent=media?'已匹配纸张：'+media.label:'当前设备未列出相同尺寸的纸张，请检查驱动自定义纸张。';
+  if(media){$('quickPlotPaper').value=media.name;showDeviceMedia()}
 }
 async function downloadFrame(){
   const frame=selectedFrame();
@@ -375,36 +371,75 @@ async function downloadFrame(){
     setTimeout(()=>URL.revokeObjectURL(url),2000);
   }catch(e){$('quickPlotStatus').textContent=e.message}
 }
-function quickPlotSettings(){
-  const frames=$('quickPlotMode').value==='frames';
-  const kinds=[...$('quickPlotKinds').querySelectorAll('input[type=checkbox]:checked')].map(box=>box.value);
-  if(frames&&!kinds.length)throw Error('请至少选择一种图框类型。');
-  const lines=['QPlot 出图设置','打印空间：'+$('quickPlotSpace').value,
-    '图框识别模式：'+$('quickPlotMode').selectedOptions[0].textContent];
-  if(frames){
-    lines.push('图框类型：'+kinds.join('、'));
-    if($('quickPlotLayer').value.trim())lines.push('图框所在层：'+$('quickPlotLayer').value.trim());
-  }
-  for(const [id,label] of [['quickPlotDevice','打印机或 PC3'],['quickPlotPaper','纸张与方向'],
-    ['quickPlotStyle','打印样式'],['quickPlotScale','比例']]){
-    const value=$(id).value.trim();
-    if(value)lines.push(label+'：'+value);
-  }
-  return lines.join('\n');
+let plotCatalogKey='',plotMedia=[];
+function plotSelectionKey(){
+  return JSON.stringify([$('console').value,quickPlotPaths()]);
 }
-async function copyQPlot(kind){
-  const status=$('quickPlotStatus'), paths=quickPlotPaths();
-  if(kind==='drawings' && (busy||!paths.length))return;
-  let text;
+function plotOptions(id,placeholder,values,valueFor,labelFor){
+  const select=$(id), previous=select.value;
+  const empty=node('option',placeholder);empty.value='';
+  select.replaceChildren(empty);
+  for(const item of values||[]){
+    const option=node('option',labelFor(item));option.value=valueFor(item);select.append(option);
+  }
+  if([...select.options].some(option=>option.value===previous))select.value=previous;
+}
+function showDeviceMedia(){
+  const media=plotMedia.find(item=>item.name===$('quickPlotPaper').value);
+  $('frameDeviceWidth').value=media?.width||'';
+  $('frameDeviceHeight').value=media?.height||'';
+  updateFrameDimensions();
+  updateQuickPlot();
+}
+async function readPlotCatalog(device=''){
+  const selection=plotSelectionKey();
+  plotCatalogKey='';
+  const state=await runNativePlot({Action:'catalog',Device:device});
+  if(!state||selection!==plotSelectionKey())return;
+  const same=value=>value;
+  plotOptions('quickPlotDevice','请选择打印设备',state.devices,same,same);
+  plotOptions('quickPlotStyle','沿用各布局',state.styles,same,same);
+  $('plotStyleMode').textContent='图纸样式：'+(state.modes||[]).map(mode=>mode.toUpperCase()).join(' / ');
+  plotMedia=state.media||[];
+  plotOptions('quickPlotPaper','请选择纸张',plotMedia,item=>item.name,
+    item=>item.label+(item.width&&item.height?' · '+item.width+' × '+item.height+' mm':''));
+  plotCatalogKey=selection;
+  showDeviceMedia();
+}
+async function startNativePlot(){
+  if($('nativePlotStart').disabled)return;
+  const output=$('nativePlotOutput').value.trim();
+  if(!confirm('批量输出 '+quickPlotPaths().length+' 张 DWG 的布局 PDF？\n输出目录：'+output))return;
+  const state=await runNativePlot({Action:'plot',Output:output,Device:$('quickPlotDevice').value,
+    Media:$('quickPlotPaper').value,Style:$('quickPlotStyle').value,Scale:$('quickPlotScale').value.trim()});
+  if(!state)return;
+  const root=$('nativePlotResults');
+  root.replaceChildren();
+  for(const row of state.results||[]){
+    const card=node('details',undefined,'preview-card');
+    const status={PLOT_DONE:'已输出',PLOT_PARTIAL:'部分输出',PLOT_FAILED:'出图失败'}[row.status]||row.status;
+    card.append(node('summary',drawingName(row.source)+' · '+status+' · '+row.count+' 个 PDF'));
+    if(row.output)card.append(node('p',row.output,'hint'));
+    if(row.note)card.append(node('pre',row.note,'output'));
+    root.append(card);
+  }
+}
+async function runNativePlot(request){
+  if(busy||!quickPlotPaths().length)return;
+  const status=$('quickPlotStatus');
+  busy=true;updateActions();
   try{
-    text=kind==='command'?'QPlot':kind==='settings'?quickPlotSettings():paths.map(path=>'"'+path+'"').join(' ');
-  }catch(e){status.textContent=e.message;return}
-  try{
-    await navigator.clipboard.writeText(text);
-    status.textContent=kind==='command'?'已复制命令，请在 AutoCAD 命令行粘贴运行。'
-      :kind==='settings'?'已复制设置单，请在 QPlot 中按单填写。'
-      :'已复制 '+paths.length+' 张 DWG 的路径，可粘贴到多文档添加文件对话框。';
-  }catch{status.textContent='复制失败，请检查浏览器剪贴板权限。'}
+    await api('/api/m06-plot',{...request,Console:$('console').value,Files:quickPlotPaths()});
+    for(;;){
+      const state=await api('/api/m06-plot');
+      status.textContent=state.current||'正在运行 AutoCAD 2014…';
+      if(state.phase==='failed')throw Error(state.error);
+      if(state.phase==='canceled'){status.textContent='已取消。';return state}
+      if(state.phase==='done'){status.textContent=request.Action==='catalog'?'设备读取完成。':'批量出图完成，请查看逐图纸结果。';return state}
+      await new Promise(resolve=>setTimeout(resolve,700));
+    }
+  }catch(e){status.textContent=e.message}
+  finally{busy=false;updateActions()}
 }
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
@@ -439,7 +474,13 @@ for (let id of ['console','fonts','model','paper','blocks','onlymissing','width'
 $('xrefMode').addEventListener('change',()=>{xrefChecked.clear();renderCatalog(lastState.previews||[])});
 $('quickPlotSource').addEventListener('change',renderQuickPlot);
 $('quickPlotFilter').addEventListener('input',renderQuickPlot);
-$('quickPlotMode').addEventListener('change',()=>{$('quickPlotKinds').disabled=$('quickPlotMode').value!=='frames'});
+$('quickPlotDevice').addEventListener('change',()=>{
+  plotMedia=[];plotOptions('quickPlotPaper','正在读取或未选择设备',[],item=>item,item=>item);
+  showDeviceMedia();
+  if($('quickPlotDevice').value)readPlotCatalog($('quickPlotDevice').value);
+});
+$('quickPlotPaper').addEventListener('change',showDeviceMedia);
+$('nativePlotOutput').addEventListener('input',updateQuickPlot);
 for(let i=0;i<=8;i++){
   const option=node('option',i?'+'+i/4+' 倍':'标准尺寸');
   option.value=String(i);$('frameExtension').append(option);

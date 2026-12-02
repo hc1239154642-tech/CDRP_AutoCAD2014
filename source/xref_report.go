@@ -14,20 +14,28 @@ import (
 type xrefReportKey struct{}
 
 func withXrefReport(ctx context.Context, console, core string) (context.Context, func(), error) {
-	folder, err := os.MkdirTemp(filepath.Dir(core), "xref_")
+	dll, cleanup, err := buildCADModule(ctx, console, core, "xref_report.cs")
 	if err != nil {
 		return ctx, nil, err
 	}
+	return context.WithValue(ctx, xrefReportKey{}, dll), cleanup, nil
+}
+
+func buildCADModule(ctx context.Context, console, core, asset string) (string, func(), error) {
+	folder, err := os.MkdirTemp(filepath.Dir(core), "cad_module_")
+	if err != nil {
+		return "", nil, err
+	}
 	cleanup := func() { _ = os.RemoveAll(folder) }
-	source := filepath.Join(folder, "xref_report.cs")
-	dll := filepath.Join(folder, "CdrpXrefReport.dll")
-	code, err := assets.ReadFile("xref_report.cs")
+	source := filepath.Join(folder, asset)
+	dll := filepath.Join(folder, strings.TrimSuffix(asset, ".cs")+".dll")
+	code, err := assets.ReadFile(asset)
 	if err == nil {
 		err = os.WriteFile(source, code, 0600)
 	}
 	if err != nil {
 		cleanup()
-		return ctx, nil, err
+		return "", nil, err
 	}
 
 	// Build against the exact managed API installed alongside this Core Console.
@@ -39,9 +47,9 @@ func withXrefReport(ctx context.Context, console, core string) (context.Context,
 	args = append(args, source)
 	if output, err := exec.CommandContext(ctx, framework, args...).CombinedOutput(); err != nil {
 		cleanup()
-		return ctx, nil, fmt.Errorf("无法使用 AutoCAD 2014 程序集编译外参读取器：%w (%s)", err, trimStr(fromANSI(output), 1000))
+		return "", nil, fmt.Errorf("无法使用 AutoCAD 2014 程序集编译 CAD 模块：%w (%s)", err, trimStr(fromANSI(output), 1000))
 	}
-	return context.WithValue(ctx, xrefReportKey{}, dll), cleanup, nil
+	return dll, cleanup, nil
 }
 
 func xrefReaderExpression(core, taskDir, dll string, loadDLL bool) (string, error) {

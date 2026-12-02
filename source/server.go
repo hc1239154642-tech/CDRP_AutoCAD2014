@@ -80,6 +80,7 @@ type AppServer struct {
 	files         map[string]string
 	plans         []Plan
 	xrefScans     map[string]Scan
+	nativePlot    nativePlotState
 	state         JobState
 	busy          bool
 	cancel        context.CancelFunc
@@ -116,6 +117,7 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/export", a.apiExport)
 	mux.HandleFunc("/api/m06-script", a.apiM06Script)
 	mux.HandleFunc("/api/m06-frame", a.apiM06Frame)
+	mux.HandleFunc("/api/m06-plot", a.apiM06Plot)
 	mux.HandleFunc("/api/exit", a.apiExit)
 	return mux
 }

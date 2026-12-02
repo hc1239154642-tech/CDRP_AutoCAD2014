@@ -691,3 +691,20 @@ func TestM06ExtendedFrameDownload(t *testing.T) {
 		}
 	}
 }
+
+func TestM06CatalogUsesCommonStylesAndDeviceDimensions(t *testing.T) {
+	state := nativePlotState{}
+	first := "DEVICE\tRFdHIFRvIFBERi5wYzM=\nSTYLE_MODE\tctb\nSTYLE\tbW9uby5jdGI=\nMEDIA\tQTI=\tQTI=\t420\t891\nCOMPLETE"
+	if err := mergePlotCatalog(&state, first, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Media) != 1 || state.Media[0].Width != 420 || state.Media[0].Height != 891 || len(state.Styles) != 1 {
+		t.Fatalf("unexpected catalog: %+v", state)
+	}
+	if err := mergePlotCatalog(&state, "STYLE_MODE\tstb\nSTYLE\tbW9uby5zdGI=\nCOMPLETE", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Devices) != 1 || len(state.Media) != 1 || len(state.Styles) != 0 || len(state.Modes) != 2 {
+		t.Fatalf("unexpected mixed style catalog: %+v", state)
+	}
+}
