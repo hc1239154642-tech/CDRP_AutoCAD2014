@@ -50,19 +50,62 @@
         ((wcmatch (strcase name) "*PAPER_SPACE*") "PAPER")
         (T (strcat "BLOCK:" name))))
 
-(defun cdrp:text-or-unknown (ed owner / typ han txt width)
+(defun cdrp:subclasses (ed / item out value)
+  (setq out "")
+  (foreach item ed
+    (if (and (= (car item) 100) (= (type (cdr item)) 'STR))
+      (progn
+        (setq value (cdr item))
+        (setq out (strcat out (if (= out "") "" ",") value)))))
+  out)
+
+(defun cdrp:xdata-apps (en / data item out value)
+  (setq out "")
+  (setq data (vl-catch-all-apply 'entget (list en '("*"))))
+  (if (not (vl-catch-all-error-p data))
+    (foreach item data
+      (if (= (car item) 1001)
+        (progn
+          (setq value (cdr item))
+          (if (= (type value) 'STR)
+            (setq out (strcat out (if (= out "") "" ",") value)))))))
+  out)
+
+(defun cdrp:proxy-bytes (ed / item total)
+  (setq total 0)
+  (foreach item ed
+    (if (= (car item) 310)
+      (if (= (type (cdr item)) 'STR)
+        (setq total (+ total (strlen (cdr item))))))
+  (itoa total))
+
+(defun cdrp:text-or-unknown (ed owner en / typ han txt width cls apps bytes reason)
   (setq typ (cdr (assoc 0 ed)) han (cdr (assoc 5 ed)))
   (cond
     ((member typ '("TEXT" "MTEXT" "ATTRIB" "ATTDEF"))
       (if (and (= typ "MTEXT") (assoc 3 ed))
-        (cdrp:log (list "UNSUPPORTED" owner han typ "MULTICHUNK_MTEXT_SCAN_ONLY"))
+        (cdrp:log (list "UNSUPPORTED" owner han typ
+                        (cdrp:subclasses ed) (cdrp:xdata-apps en)
+                        (cdrp:proxy-bytes ed) "MULTICHUNK_MTEXT_SCAN_ONLY"))
         (progn
           (setq txt (cdr (assoc 1 ed)) width (cdr (assoc 41 ed)))
           (cdrp:log (list "TEXT" owner han typ txt
                           (if width (rtos width 2 12) "") typ)))))
     ((or (= typ "ACAD_TABLE") (= typ "ACAD_PROXY_ENTITY")
          (wcmatch typ "TCH_*,AEC_*"))
-      (cdrp:log (list "UNSUPPORTED" owner han typ "CUSTOM_OR_TABLE_OBJECT_SCAN_ONLY")))))
+      (setq cls (cdrp:subclasses ed)
+            apps (cdrp:xdata-apps en)
+            bytes (cdrp:proxy-bytes ed)
+            reason (cond ((= typ "ACAD_TABLE") "TABLE_READ_ONLY")
+                         ((and (= typ "ACAD_PROXY_ENTITY")
+                               (or (wcmatch (strcase cls) "*TCH*,*TIANZHENG*")
+                                   (wcmatch (strcase apps) "*TCH*,*TIANZHENG*")))
+                          "TIANZHENG_PROXY_READ_ONLY")
+                         ((= typ "ACAD_PROXY_ENTITY") "PROXY_READ_ONLY")
+                         ((wcmatch typ "TCH_*") "TIANZHENG_OBJECT_READ_ONLY")
+                         ((wcmatch typ "AEC_*") "AEC_OBJECT_READ_ONLY")
+                         (T "CUSTOM_OBJECT_READ_ONLY")))
+      (cdrp:log (list "UNSUPPORTED" owner han typ cls apps bytes reason)))))
 
 (defun cdrp:num (ed code default)
   (if (assoc code ed) (rtos (cdr (assoc code ed)) 2 12) default))
@@ -109,8 +152,8 @@
           (setq ed (entget en) typ (cdr (assoc 0 ed)))
           (if (= typ "ENDBLK")
             (setq en nil)
-            (progn (cdrp:text-or-unknown ed owner)
-                   (cdrp:insert-report ed owner)
+            (progn (cdrp:text-or-unknown ed owner en)
+                    (cdrp:insert-report ed owner)
                    (setq en (entnext en)))))))
     (setq entry (tblnext "BLOCK"))))
 
