@@ -8,7 +8,7 @@
 
 | 内容 | 下载入口 |
 | --- | --- |
-| 完整测试包，含 x64、x86 EXE、源码和校验清单 | [下载 v0.1.5 M04 TEST ZIP](https://github.com/hc1239154642-tech/CDRP_AutoCAD2014/releases/download/v0.1.5-m04-test/CDRP_AutoCAD2014_v0.1.5_M04_TEST.zip) |
+| 完整测试包，含 x64、x86 EXE、源码和校验清单 | [下载 v0.1.5 M04 TEST ZIP](releases/CDRP_AutoCAD2014_v0.1.5_M04_TEST.zip) |
 | 发布说明及验收状态 | [GitHub Release](https://github.com/hc1239154642-tech/CDRP_AutoCAD2014/releases/tag/v0.1.5-m04-test) |
 
 这是私有仓库，下载时请登录有访问权限的 GitHub 账号。解压后进入 `bin/`，按系统架构启动对应 EXE。测试所需的 AutoCAD 2014 和 .NET 环境见 [完整使用说明](README_先读.md)。
