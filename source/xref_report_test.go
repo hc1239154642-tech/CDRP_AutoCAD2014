@@ -69,13 +69,19 @@ else:
 		scan.Xrefs[0].FoundAt != filepath.Join(root, "old.dwg") || scan.Xrefs[0].Status != "Resolved" {
 		t.Fatalf("scan=%+v, err=%v", scan.Xrefs, err)
 	}
-	plan, err := makePlan(scan, nil, nil, Options{
-		Width: 1, XrefReport: true, ExpectedFrame: target,
+	config := RequestPlan{Files: []string{source}, Options: Options{
+		XrefReport: true, ExpectedFrame: target,
 		XrefChoices: []XrefChoice{{Source: source, Name: scan.Xrefs[0].Name, SavedPath: scan.Xrefs[0].SavedPath}},
-	})
-	if err != nil || len(plan.Changes) != 1 {
-		t.Fatalf("plan=%+v, err=%v", plan, err)
+	}}
+	cache := map[string]Scan{pathKey(source): scan}
+	if _, err := planScannedXrefs(config, nil); err == nil {
+		t.Fatal("must reject execution without a scan")
 	}
+	plans, err := planScannedXrefs(config, cache)
+	if err != nil || len(plans) != 1 || len(plans[0].Changes) != 1 {
+		t.Fatalf("plans=%+v, err=%v", plans, err)
+	}
+	plan := plans[0]
 	for _, test := range []struct{ fault, errorText string }{
 		{},
 		{"wrong-frame", "实际加载路径不一致"},

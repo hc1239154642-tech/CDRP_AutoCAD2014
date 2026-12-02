@@ -30,6 +30,7 @@ type JobState struct {
 	Current     string      `json:"current"`
 	Error       string      `json:"error"`
 	Token       string      `json:"token"`
+	ScanToken   string      `json:"scan_token"`
 	Previews    []Preview   `json:"previews"`
 	Results     []ResultRow `json:"results"`
 	Changed     int         `json:"changed"`
@@ -65,10 +66,11 @@ type RequestPlan struct {
 	Options   Options    `json:"options"`
 }
 type RequestApply struct {
-	Token   string      `json:"token"`
-	Output  string      `json:"output"`
-	Confirm string      `json:"confirm"`
-	Config  RequestPlan `json:"config"`
+	Token     string      `json:"token"`
+	ScanToken string      `json:"scan_token"`
+	Output    string      `json:"output"`
+	Confirm   string      `json:"confirm"`
+	Config    RequestPlan `json:"config"`
 }
 type AppServer struct {
 	mu            sync.Mutex
@@ -76,6 +78,7 @@ type AppServer struct {
 	core          string
 	files         map[string]string
 	plans         []Plan
+	xrefScans     map[string]Scan
 	state         JobState
 	busy          bool
 	cancel        context.CancelFunc
@@ -271,6 +274,8 @@ func (a *AppServer) apiAdd(w http.ResponseWriter, r *http.Request) {
 	a.plans = nil
 	a.planSignature = ""
 	a.state.Token = ""
+	a.state.ScanToken = ""
+	a.xrefScans = nil
 	total := len(a.files)
 	a.mu.Unlock()
 	jsonOut(w, map[string]any{"added": len(candidates), "total": total, "resolved": p})
@@ -315,6 +320,8 @@ func (a *AppServer) apiDelete(w http.ResponseWriter, r *http.Request) {
 	a.plans = nil
 	a.planSignature = ""
 	a.state.Token = ""
+	a.state.ScanToken = ""
+	a.xrefScans = nil
 	jsonOut(w, map[string]any{"ok": true, "total": len(a.files)})
 }
 func (a *AppServer) apiDirs(w http.ResponseWriter, r *http.Request) {
@@ -371,8 +378,8 @@ func (a *AppServer) apiPrepare(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "至少选择 1 张 DWG，最多 50000 张")
 		return
 	}
-	if req.Options.XrefReport && (strings.TrimSpace(req.FontRules) != "" || len(req.TextRules) > 0 || req.Options.Width != 1 || req.Options.XrefOldPath != "" || req.Options.XrefSelector != "") {
-		jsonError(w, 400, "普通图框替换仅接受扫描后勾选的外参")
+	if req.Options.XrefReport && (strings.TrimSpace(req.FontRules) != "" || len(req.TextRules) > 0 || req.Options.Width != 1 || req.Options.XrefOldPath != "" || req.Options.XrefSelector != "" || len(req.Options.XrefChoices) > 0) {
+		jsonError(w, 400, "M04 扫描只读取外参，选择图框后请直接确认生成副本")
 		return
 	}
 	fontRules, e := parseFontRules(req.FontRules)
@@ -422,6 +429,7 @@ func (a *AppServer) apiPrepare(w http.ResponseWriter, r *http.Request) {
 	a.planSignature = signature
 	a.busy = true
 	a.plans = nil
+	a.xrefScans = nil
 	a.expectedFrame = req.Options.ExpectedFrame
 	a.console = req.Console
 	a.state = JobState{Phase: "scanning", Total: len(req.Files), Previews: []Preview{}, Results: []ResultRow{}, Current: "准备扫描"}
@@ -501,7 +509,16 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 		a.state.Error = "所有 DWG 扫描失败，未生成修复计划"
 	} else {
 		a.state.Phase = "preview"
-		a.state.Token = newToken()
+		if req.Options.XrefReport {
+			a.xrefScans = make(map[string]Scan, len(plans))
+			for _, plan := range plans {
+				a.xrefScans[pathKey(plan.Scan.Source)] = plan.Scan
+			}
+			a.state.ScanToken = newToken()
+			a.plans = nil
+		} else {
+			a.state.Token = newToken()
+		}
 	}
 	a.mu.Unlock()
 }
@@ -536,18 +553,36 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 409, "已有任务运行")
 		return
 	}
-	actualSignature, errSign := planSignature(req.Config)
-	if errSign != nil || actualSignature != a.planSignature {
-		a.mu.Unlock()
-		jsonError(w, 409, "文件选择或替换规则已变更，请重新扫描预览")
-		return
+	var plans []Plan
+	if req.Config.Options.XrefReport {
+		if req.ScanToken == "" || req.ScanToken != a.state.ScanToken ||
+			pathKey(req.Config.Console) != pathKey(a.console) {
+			a.mu.Unlock()
+			jsonError(w, 409, "没有匹配的 M04 扫描结果，请扫描所选图纸的外参")
+			return
+		}
+		var err error
+		plans, err = planScannedXrefs(req.Config, a.xrefScans)
+		if err != nil {
+			a.mu.Unlock()
+			jsonError(w, 400, err.Error())
+			return
+		}
+		a.expectedFrame = req.Config.Options.ExpectedFrame
+	} else {
+		actualSignature, errSign := planSignature(req.Config)
+		if errSign != nil || actualSignature != a.planSignature {
+			a.mu.Unlock()
+			jsonError(w, 409, "文件选择或替换规则已变更，请重新扫描预览")
+			return
+		}
+		if req.Token == "" || req.Token != a.state.Token || a.state.Phase != "preview" {
+			a.mu.Unlock()
+			jsonError(w, 409, "当前没有有效预览，请重新扫描")
+			return
+		}
+		plans = append([]Plan(nil), a.plans...)
 	}
-	if req.Token == "" || req.Token != a.state.Token || a.state.Phase != "preview" {
-		a.mu.Unlock()
-		jsonError(w, 409, "当前没有有效预览，请重新扫描")
-		return
-	}
-	plans := append([]Plan(nil), a.plans...)
 	if len(plans) == 0 {
 		a.mu.Unlock()
 		jsonError(w, 400, "没有可执行计划")
@@ -569,6 +604,44 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 	go a.doApply(ctx, console, core, output, plans)
 	jsonOut(w, map[string]any{"started": true, "output": output})
 }
+
+// Use only the first scan's verified catalog. applyPlan checks its source
+// checksum immediately before writing and reopens the result after saving.
+func planScannedXrefs(req RequestPlan, scans map[string]Scan) ([]Plan, error) {
+	choices := req.Options.XrefChoices
+	target := cleanUserPath(req.Options.ExpectedFrame)
+	if len(choices) == 0 || target == "" || !filepath.IsAbs(target) ||
+		!strings.EqualFold(filepath.Ext(target), ".dwg") {
+		return nil, errors.New("请勾选已扫描的外参，并指定新图框 B 的完整 DWG 路径")
+	}
+	selected := make(map[string]bool, len(req.Files))
+	for _, file := range req.Files {
+		selected[pathKey(file)] = true
+	}
+	byDrawing := make(map[string][]XrefChoice)
+	var order []string
+	for _, choice := range choices {
+		key := pathKey(choice.Source)
+		if !selected[key] || !scans[key].XrefReported {
+			return nil, fmt.Errorf("图纸没有有效的外参扫描记录：%s", choice.Source)
+		}
+		if len(byDrawing[key]) == 0 {
+			order = append(order, key)
+		}
+		byDrawing[key] = append(byDrawing[key], choice)
+	}
+	plans := make([]Plan, 0, len(order))
+	for _, key := range order {
+		options := Options{Width: 1, ExpectedFrame: target, XrefReport: true, XrefChoices: byDrawing[key]}
+		plan, err := makePlan(scans[key], nil, nil, options)
+		if err != nil {
+			return nil, fmt.Errorf("%s：%w", scans[key].Source, err)
+		}
+		plans = append(plans, plan)
+	}
+	return plans, nil
+}
+
 func (a *AppServer) endJobFailure(err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
