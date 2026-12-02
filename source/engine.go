@@ -92,14 +92,15 @@ type TextRule struct {
 	New string `json:"new"`
 }
 type Change struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Original string `json:"original"`
-	New      string `json:"new"`
-	Role     string `json:"role"`
-	Owner    string `json:"owner"`
-	OldWidth string `json:"old_width"`
-	NewWidth string `json:"new_width"`
+	FrameCandidates []string `json:"-"`
+	Kind            string   `json:"kind"`
+	Name            string   `json:"name"`
+	Original        string   `json:"original"`
+	New             string   `json:"new"`
+	Role            string   `json:"role"`
+	Owner           string   `json:"owner"`
+	OldWidth        string   `json:"old_width"`
+	NewWidth        string   `json:"new_width"`
 }
 type Plan struct {
 	SkippedXrefs []string `json:"-"`
@@ -108,16 +109,17 @@ type Plan struct {
 	Warnings     []string `json:"warnings"`
 }
 type Options struct {
-	OnlyMissing   bool         `json:"only_missing"`
-	Model         bool         `json:"model"`
-	Paper         bool         `json:"paper"`
-	Blocks        bool         `json:"blocks"`
-	Width         float64      `json:"width"`
-	XrefSelector  string       `json:"xref_selector"`
-	ExpectedFrame string       `json:"expected_frame"`
-	XrefOldPath   string       `json:"xref_old_path"`
-	XrefChoices   []XrefChoice `json:"xref_choices"`
-	XrefReport    bool         `json:"xref_report"`
+	FrameCandidates []string     `json:"-"`
+	OnlyMissing     bool         `json:"only_missing"`
+	Model           bool         `json:"model"`
+	Paper           bool         `json:"paper"`
+	Blocks          bool         `json:"blocks"`
+	Width           float64      `json:"width"`
+	XrefSelector    string       `json:"xref_selector"`
+	ExpectedFrame   string       `json:"expected_frame"`
+	XrefOldPath     string       `json:"xref_old_path"`
+	XrefChoices     []XrefChoice `json:"xref_choices"`
+	XrefReport      bool         `json:"xref_report"`
 }
 
 func shaFile(path string) (string, error) {
@@ -510,21 +512,29 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 		}
 	}
 	if len(choices) > 0 {
-		if strings.TrimSpace(o.ExpectedFrame) == "" {
+		targets := o.FrameCandidates
+		if len(targets) == 0 {
+			targets = []string{strings.TrimSpace(o.ExpectedFrame)}
+		}
+		if targets[0] == "" {
 			return p, errors.New("已勾选外部参照，但未指定新图框 B")
 		}
-		absolute, err := filepath.Abs(strings.TrimSpace(o.ExpectedFrame))
-		if err != nil {
-			return p, err
-		}
-		if err = checkDwg2014(absolute); err != nil {
-			return p, fmt.Errorf("目标图框 B 无效: %w", err)
-		}
-		if sourceInfo, e1 := os.Stat(scan.Source); e1 == nil {
-			if targetInfo, e2 := os.Stat(absolute); e2 == nil && os.SameFile(sourceInfo, targetInfo) {
+		absoluteTargets := make([]string, 0, len(targets))
+		sourceInfo, _ := os.Stat(scan.Source)
+		for _, target := range targets {
+			absolute, err := filepath.Abs(target)
+			if err != nil {
+				return p, err
+			}
+			if err = checkDwg2014(absolute); err != nil {
+				return p, fmt.Errorf("目标图框 B 无效 %s: %w", target, err)
+			}
+			if targetInfo, err := os.Stat(absolute); err == nil && sourceInfo != nil && os.SameFile(sourceInfo, targetInfo) {
 				return p, errors.New("目标图框不能是宿主 DWG 自身")
 			}
+			absoluteTargets = append(absoluteTargets, absolute)
 		}
+		absolute := absoluteTargets[0]
 		seen := map[string]bool{}
 		for _, choice := range choices {
 			key := choice.Name + "\x00" + choice.SavedPath
@@ -545,8 +555,12 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 					p.Warnings = append(p.Warnings, "外部参照不可安全重定向: "+x.Name)
 					break
 				}
-				if !savedPathPointsTo(x.SavedPath, absolute, scan.Source) || (scan.XrefReported && !loadedAt(x, absolute)) {
-					p.Changes = append(p.Changes, Change{Kind: "XREF", Name: x.Name, Role: x.Kind, Original: x.SavedPath, New: absolute})
+				if len(absoluteTargets) > 1 || !savedPathPointsTo(x.SavedPath, absolute, scan.Source) || (scan.XrefReported && !loadedAt(x, absolute)) {
+					change := Change{Kind: "XREF", Name: x.Name, Role: x.Kind, Original: x.SavedPath, New: absolute}
+					if len(absoluteTargets) > 1 {
+						change.FrameCandidates = absoluteTargets
+					}
+					p.Changes = append(p.Changes, change)
 				}
 				break
 			}
@@ -640,7 +654,11 @@ func makeExpression(mode, core, report string, changes []Change) (string, error)
 	for _, c := range changes {
 		switch c.Kind {
 		case "FONT":
-			x, e := lispList(c.Name, c.Role, c.Original, c.New)
+			targets := c.FrameCandidates
+			if len(targets) == 0 {
+				targets = []string{c.New}
+			}
+			x, e := lispList(append([]string{c.Name, c.Role, c.Original}, targets...)...)
 			if e != nil {
 				return "", e
 			}
@@ -1096,6 +1114,7 @@ func omitSkippedXrefs(plan *Plan, raw string) {
 			if strings.HasPrefix(reason, "XREF_FRAME_SIZE_") {
 				reason = strings.Replace(reason, "XREF_FRAME_SIZE_MISMATCH", "图框规格不同", 1)
 				reason = strings.Replace(reason, "XREF_FRAME_SIZE_UNKNOWN", "无法确认图框规格", 1)
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_AMBIGUOUS", "多个候选图框规格相同", 1)
 				skipped[unesc(parts[1])] = reason
 			}
 		}
@@ -1112,6 +1131,38 @@ func omitSkippedXrefs(plan *Plan, raw string) {
 		changes = append(changes, change)
 	}
 	plan.Changes = changes
+}
+
+func verifySelectedTargets(plan *Plan, raw string) error {
+	selected := make(map[string]string)
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(fields) == 3 && fields[0] == "XREF_TARGET" {
+			name, target := unesc(fields[1]), unesc(fields[2])
+			if previous, ok := selected[name]; ok && previous != target {
+				return fmt.Errorf("参照 %s 返回了多个实际候选", name)
+			}
+			selected[name] = target
+		}
+	}
+	for i := range plan.Changes {
+		change := &plan.Changes[i]
+		if len(change.FrameCandidates) == 0 {
+			continue
+		}
+		target := selected[change.Name]
+		match := false
+		for _, candidate := range change.FrameCandidates {
+			if canonicalXref(target) == canonicalXref(candidate) {
+				change.New, match = candidate, true
+				break
+			}
+		}
+		if !match {
+			return fmt.Errorf("参照 %s 未报告有效的选中图框", change.Name)
+		}
+	}
+	return nil
 }
 
 func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (output string, failure error) {
@@ -1167,6 +1218,9 @@ func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (outp
 	}
 	if !strings.Contains(raw, "SAVED\tCOMMAND_COMPLETED") || !strings.Contains(raw, "RESULT\tAPPLIED") {
 		return dst, errors.New("AutoCAD 未确认保存：" + trimStr(raw, 700))
+	}
+	if err := verifySelectedTargets(p, raw); err != nil {
+		return dst, err
 	}
 	post, e := scanFile(ctx, console, dst, core)
 	if e != nil {

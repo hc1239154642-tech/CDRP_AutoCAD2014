@@ -28,7 +28,8 @@
 <p class="hint">用下方「只读扫描所选图纸」读取外参，再勾选图框参照并选择新图框 B，然后点击下方「确认并生成修复副本」。嵌套和已卸载的外参仅供查看。</p>
 <input class="xref-field" id="xrefSearch" type="text" aria-label="筛选外参" placeholder="按图纸路径、参照名或图框路径筛选"><div class="xref-actions"><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(null)">反选筛选结果</button><button onclick="chooseXrefs(false)">取消筛选勾选</button><button onclick="clearXrefs()">清空外参选择</button></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
 <div class="scroll" style="max-height:300px;margin-top:8px"><table class="table"><thead><tr><th>选择</th><th>DWG 文件</th><th>参照名</th><th>Saved Path</th><th>路径类型</th><th>参照类型</th><th>加载状态</th><th>Found At</th></tr></thead><tbody id="xrefCatalog"><tr><td colspan="8">尚未扫描</td></tr></tbody></table></div>
-<label for="expected">新图框 B 的 DWG 路径</label><input class="xref-field" type="text" id="expected" placeholder="D:&#92;项目&#92;图框B.dwg"><div class="xref-actions"><button onclick="browseFrame()">选择 DWG</button></div>
+<label for="expected">新图框 B 候选（每行一个 DWG 路径）</label><textarea class="xref-field" id="expected" rows="3" placeholder="可添加 A2、A2+3/4 等不同规格的图框"></textarea><div class="xref-actions"><button onclick="browseFrame()">添加图框 DWG</button></div>
+<p class="hint">每个外参按尺寸匹配一个候选。没有唯一匹配时保留原路径。</p>
 <p class="hint">M04 修复副本保存在原图旁，便于继续解析其他相对外参。重开验证通过后，结果栏会显示实际加载的图框路径。</p></div>
 <div class="tab-panel" id="tab-plot">
   <h3>打印前检查</h3>
@@ -169,7 +170,7 @@ async function applyCopies(){
   if($('applybtn').disabled)return;
   const config=collectConfig(), m04=config.options.xref_report;
   const message=m04
-    ? '将所选 '+config.options.xref_choices.length+' 个外参替换为以下图框并生成修复副本？\n'+config.options.expected_frame
+    ? '将所选 '+config.options.xref_choices.length+' 个外参按尺寸匹配以下候选图框并生成修复副本？\n'+config.options.expected_frame
     : '确认将计划中的修改写入修复副本？';
   if(!confirm(message))return;
   busy=true; updateActions();
@@ -466,7 +467,17 @@ async function loadDir(path){
     }
     for(const name of (frame?d.drawings:[...d.drawings,...d.shortcuts])){
       const entry=node('button',name,'direntry');
-      entry.onclick=()=>{$(browseTarget).value=joinWin(currentDir,name);$('foldermodal').style.display='none';invalidatePreview()};
+      entry.onclick=()=>{
+        const target=$(browseTarget), path=joinWin(currentDir,name);
+        if(frame){
+          const candidates=target.value.split('\n').map(line=>line.trim()).filter(Boolean);
+          if(!candidates.some(value=>value.toLowerCase()===path.toLowerCase()))candidates.push(path);
+          target.value=candidates.join('\n');
+        }else{
+          target.value=path;
+        }
+        $('foldermodal').style.display='none';invalidatePreview();
+      };
       root.appendChild(entry);
     }
     window.__dirParent=d.parent;

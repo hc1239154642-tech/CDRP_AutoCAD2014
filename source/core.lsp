@@ -238,6 +238,25 @@
           (setq size-check (cdrp_xref_check_size name new))
           (cond ((= size-check "OK") nil) (size-check size-check) (T "XREF_FRAME_SIZE_UNKNOWN")))))
 
+; Match all candidates before writing. Unmeasurable candidates prevent a
+; unique match, since they could also have the original frame's dimensions.
+(defun cdrp:xref-select (rule / prefix candidate candidate-rule why matched count unknown mismatch fatal)
+  (setq prefix (list (nth 0 rule) (nth 1 rule) (nth 2 rule)) count 0)
+  (foreach candidate (cdddr rule)
+    (setq candidate-rule (append prefix (list candidate))
+          why (cdrp:xref-check candidate-rule))
+    (cond
+      ((not why) (setq matched candidate-rule count (1+ count)))
+      ((wcmatch why "XREF_FRAME_SIZE_UNKNOWN*") (setq unknown why))
+      ((wcmatch why "XREF_FRAME_SIZE_MISMATCH*") (setq mismatch why))
+      (T (setq fatal why))))
+  (cond
+    (fatal fatal)
+    ((> count 1) "XREF_FRAME_SIZE_AMBIGUOUS")
+    (unknown unknown)
+    ((= count 1) matched)
+    (T (if mismatch mismatch "XREF_FRAME_SIZE_UNKNOWN"))))
+
 ; 2014 documented -XREF Path option, changes only the saved path of the
 ; existing XREF definition. No detach/attach, no transform modifications.
 (defun cdrp:apply-xref (rule / name old new data saved)
@@ -253,7 +272,9 @@
           (= saved "")
           (and (= saved old) (/= (strcase saved) (strcase new))))
     (progn (cdrp:log (list "ERROR" "XREF_REPATH_NOT_CONFIRMED" name)) nil)
-    (progn (cdrp:log (list "XREF_CHANGED" name old saved)) T)))
+    (progn
+      (cdrp:log (list "XREF_TARGET" name new))
+      (cdrp:log (list "XREF_CHANGED" name old saved)) T)))
 
 ; Validate the COMPLETE batch before any entmod. Save only if all edits succeed.
 (defun cdrp:apply (font-rules text-rules xref-rules / rule why ok eligible changed)
@@ -265,10 +286,10 @@
     (setq why (cdrp:text-check rule))
     (if why (progn (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
   (foreach rule xref-rules
-    (setq why (cdrp:xref-check rule))
+    (setq why (cdrp:xref-select rule))
     (cond
-      ((not why) (setq eligible (cons rule eligible)))
-      ((wcmatch why "XREF_FRAME_SIZE_MISMATCH*,XREF_FRAME_SIZE_UNKNOWN*")
+      ((listp why) (setq eligible (cons why eligible)))
+      ((wcmatch why "XREF_FRAME_SIZE_*")
        (cdrp:log (list "XREF_SKIPPED" (nth 0 rule) why)))
       (T (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
   (setq changed (or font-rules text-rules eligible))

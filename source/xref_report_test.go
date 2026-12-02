@@ -208,3 +208,45 @@ func TestA2ReplacementKeepsExtendedReference(t *testing.T) {
 		t.Fatal("changed extended frame was not detected")
 	}
 }
+
+func TestM04MixedSizesVerifyTheMatchedCandidate(t *testing.T) {
+	root := t.TempDir()
+	host, a2, extended := filepath.Join(root, "host.dwg"), filepath.Join(root, "A2.dwg"), filepath.Join(root, "A2+0.75.dwg")
+	for _, target := range []string{a2, extended} {
+		if err := os.WriteFile(target, []byte("AC1027"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan := Scan{Source: host, XrefReported: true, Xrefs: []Xref{
+		{Name: "left", SavedPath: "left.dwg", Kind: "DIRECT", Flags: "4", Status: "Resolved"},
+		{Name: "right", SavedPath: "right.dwg", Kind: "DIRECT", Flags: "4", Status: "Resolved"},
+	}}
+	req := RequestPlan{Files: []string{host}, Options: Options{
+		ExpectedFrame: a2 + "\n" + extended + "\n" + a2,
+		XrefChoices: []XrefChoice{{Source: host, Name: "left", SavedPath: "left.dwg"},
+			{Source: host, Name: "right", SavedPath: "right.dwg"}},
+	}}
+	plans, err := planScannedXrefs(req, map[string]Scan{pathKey(host): scan})
+	if err != nil || len(plans) != 1 || len(plans[0].Changes) != 2 || len(plans[0].Changes[0].FrameCandidates) != 2 {
+		t.Fatalf("plan=%+v, error=%v", plans, err)
+	}
+	plan := plans[0]
+	if err := verifySelectedTargets(&plan, "XREF_TARGET\tleft\t"+a2); err == nil {
+		t.Fatal("missing selected target accepted")
+	}
+	raw := "XREF_TARGET\tleft\t" + a2 + "\nXREF_TARGET\tright\t" + extended
+	if err := verifySelectedTargets(&plan, raw); err != nil {
+		t.Fatal(err)
+	}
+	post := scan
+	post.Xrefs = append([]Xref(nil), scan.Xrefs...)
+	post.Xrefs[0].SavedPath, post.Xrefs[0].FoundAt = a2, a2
+	post.Xrefs[1].SavedPath, post.Xrefs[1].FoundAt = extended, extended
+	if failures := verifyPlan(plan, post); len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	post.Xrefs[1].FoundAt = a2
+	if failures := verifyPlan(plan, post); len(failures) == 0 {
+		t.Fatal("wrong actual candidate accepted")
+	}
+}

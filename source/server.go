@@ -669,6 +669,9 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.expectedFrame = req.Config.Options.ExpectedFrame
+		if strings.Contains(a.expectedFrame, "\n") {
+			a.expectedFrame = ""
+		}
 	} else {
 		actualSignature, errSign := planSignature(req.Config)
 		if errSign != nil || actualSignature != a.planSignature {
@@ -709,9 +712,22 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 // checksum immediately before writing and reopens the result after saving.
 func planScannedXrefs(req RequestPlan, scans map[string]Scan) ([]Plan, error) {
 	choices := req.Options.XrefChoices
-	target := cleanUserPath(req.Options.ExpectedFrame)
-	if len(choices) == 0 || target == "" || !filepath.IsAbs(target) ||
-		!strings.EqualFold(filepath.Ext(target), ".dwg") {
+	var targets []string
+	seenTargets := make(map[string]bool)
+	for _, line := range strings.Split(req.Options.ExpectedFrame, "\n") {
+		target := cleanUserPath(line)
+		if target == "" {
+			continue
+		}
+		if !filepath.IsAbs(target) || !strings.EqualFold(filepath.Ext(target), ".dwg") {
+			return nil, fmt.Errorf("新图框 B 必须使用完整 DWG 路径：%s", target)
+		}
+		if key := pathKey(target); !seenTargets[key] {
+			seenTargets[key] = true
+			targets = append(targets, target)
+		}
+	}
+	if len(choices) == 0 || len(targets) == 0 {
 		return nil, errors.New("请勾选已扫描的外参，并指定新图框 B 的完整 DWG 路径")
 	}
 	selected := make(map[string]bool, len(req.Files))
@@ -732,7 +748,7 @@ func planScannedXrefs(req RequestPlan, scans map[string]Scan) ([]Plan, error) {
 	}
 	plans := make([]Plan, 0, len(order))
 	for _, key := range order {
-		options := Options{Width: 1, ExpectedFrame: target, XrefReport: true, XrefChoices: byDrawing[key]}
+		options := Options{Width: 1, ExpectedFrame: targets[0], FrameCandidates: targets, XrefReport: true, XrefChoices: byDrawing[key]}
 		plan, err := makePlan(scans[key], nil, nil, options)
 		if err != nil {
 			return nil, fmt.Errorf("%s：%w", scans[key].Source, err)
