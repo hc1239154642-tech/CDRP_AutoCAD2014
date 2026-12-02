@@ -22,11 +22,11 @@
 <div class="two"><section class="panel"><h2>② DWG 文件清单 <span id="filecount" class="chip">0 张</span></h2><div class="row"><input id="incl" type="text" placeholder="包含关键词，多个用 | 分隔" oninput="drawFiles()"><input id="excl" type="text" placeholder="排除关键词，多个用 | 分隔" oninput="drawFiles()"></div><div class="row wrap" style="margin:10px 0"><button onclick="selectFiltered(true)">勾选筛选结果</button><button onclick="selectFiltered(false)">取消筛选结果</button><button onclick="invertFiltered()">反选</button><button class="danger" onclick="removeSelected()">移出已勾选</button><button onclick="resetFiles()">清空清单</button></div><div class="scroll"><table class="table"><thead><tr><th>选择</th><th>DWG 文件名</th><th>完整路径（横向滚动）</th></tr></thead><tbody id="filebody"></tbody></table></div><div class="hint">仅“勾选”的图纸参加本次任务。移出任务清单不会删除硬盘文件。</div></section>
 <section class="panel"><h2>③ 规则与校核设置</h2><div class="tabs"><button class="tab active" onclick="showTab('text',this)">文字批量替换</button><button class="tab" onclick="showTab('font',this)">缺失字体</button><button class="tab" onclick="showTab('xref',this)">M04 普通图框替换</button><button class="tab" onclick="showTab('plot',this)">M06 打图</button></div>
 <div class="tab-panel active" id="tab-text"><div class="row" style="align-items:start"><div class="grow"><label>查找原文字</label><textarea id="oldtext" rows="4" placeholder="支持回车、多行文本（MTEXT）"></textarea></div><div class="grow"><label>替换为新文字</label><textarea id="newtext" rows="4" placeholder="可拉伸输入框，保留空格和换行"></textarea></div></div><div class="row" style="margin:8px 0"><button class="primary" onclick="addTextRule()">加入规则</button><button onclick="clearTextRules()">清空所有规则</button><span class="muted" id="rulecount">0 条</span></div><div id="rules" class="rules"></div><div class="checkboxes"><label><input type="checkbox" id="model" checked>模型空间</label><label><input type="checkbox" id="paper" checked>图纸空间</label><label><input type="checkbox" id="blocks" checked>块内文字/属性</label></div><div class="row"><label class="nowrap">文字宽度乘法倍率：</label><input type="number" id="width" value="1.0" min="0.01" max="100" step="0.05" style="max-width:120px"><span class="hint">原宽度 × 倍率，不改斜体角度</span></div><p class="hint">单行 TEXT 不强制增加回车；复杂格式 MTEXT、FIELD、表格和天正对象安全跳过。</p></div>
-<div class="tab-panel" id="tab-font"><h3>自动识别缺失字体</h3><p class="hint">先点击下方“扫描并生成预览”，这里会自动列出选中 DWG 的 STYLE 缺失字体、涉及图纸与已验证候选。选择候选后重新扫描生成修复计划。可手动编辑高级映射。</p><div class="scroll" style="max-height:300px"><table class="table"><thead><tr><th>类型</th><th>缺失字体</th><th>涉及图纸</th><th>候选字体（以 CAD findfile 为准）</th><th>操作</th></tr></thead><tbody id="fontCatalog"><tr><td colspan="5">尚未扫描</td></tr></tbody></table></div><label>高级映射（每行一条）</label><label style="display:none">每行一条 SHX 映射（仅在目标 SHX 确认存在时才写入）</label><textarea id="fonts" rows="9" spellcheck="false" placeholder="# 示例\nMAIN:hztxt.shx=txt.shx\nBIG:oldbig.shx=gbcbig.shx"></textarea><p class="hint">支持完整旧路径、MAIN/BIG 指定；TTF/TTC 仅检查不写入。发现同名不同路径歧义会提示。</p></div>
+<div class="tab-panel" id="tab-font"><h3>自动识别缺失字体</h3><p class="hint">先点击下方「只读扫描所选图纸」，这里会自动列出选中 DWG 的 STYLE 缺失字体、涉及图纸与已验证候选。选择候选后直接生成修复计划。可手动编辑高级映射。</p><div class="scroll" style="max-height:300px"><table class="table"><thead><tr><th>类型</th><th>缺失字体</th><th>涉及图纸</th><th>候选字体（以 CAD findfile 为准）</th><th>操作</th></tr></thead><tbody id="fontCatalog"><tr><td colspan="5">尚未扫描</td></tr></tbody></table></div><label>高级映射（每行一条）</label><label style="display:none">每行一条 SHX 映射（仅在目标 SHX 确认存在时才写入）</label><textarea id="fonts" rows="9" spellcheck="false" placeholder="# 示例\nMAIN:hztxt.shx=txt.shx\nBIG:oldbig.shx=gbcbig.shx"></textarea><p class="hint">支持完整旧路径、MAIN/BIG 指定；TTF/TTC 仅检查不写入。发现同名不同路径歧义会提示。</p></div>
 <div class="tab-panel" id="tab-xref">
 <label><input type="checkbox" id="xrefMode">使用 M04 普通图框替换</label>
-<p class="hint">先扫描所选 DWG，再勾选图框参照并选择新图框 B，然后点击下方「确认并生成修复副本」。嵌套和已卸载的外参仅供查看。</p>
-<input class="xref-field" id="xrefSearch" type="text" aria-label="筛选外参" placeholder="按图纸路径、参照名或图框路径筛选"><div class="xref-actions"><button id="xrefScanBtn" onclick="scanXrefs()">扫描所选图纸的外参</button><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(null)">反选筛选结果</button><button onclick="chooseXrefs(false)">取消筛选勾选</button><button onclick="clearXrefs()">清空外参选择</button></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
+<p class="hint">用下方「只读扫描所选图纸」读取外参，再勾选图框参照并选择新图框 B，然后点击下方「确认并生成修复副本」。嵌套和已卸载的外参仅供查看。</p>
+<input class="xref-field" id="xrefSearch" type="text" aria-label="筛选外参" placeholder="按图纸路径、参照名或图框路径筛选"><div class="xref-actions"><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(null)">反选筛选结果</button><button onclick="chooseXrefs(false)">取消筛选勾选</button><button onclick="clearXrefs()">清空外参选择</button></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
 <div class="scroll" style="max-height:300px;margin-top:8px"><table class="table"><thead><tr><th>选择</th><th>DWG 文件</th><th>参照名</th><th>Saved Path</th><th>路径类型</th><th>参照类型</th><th>加载状态</th><th>Found At</th></tr></thead><tbody id="xrefCatalog"><tr><td colspan="8">尚未扫描</td></tr></tbody></table></div>
 <label for="expected">新图框 B 的 DWG 路径</label><input class="xref-field" type="text" id="expected" placeholder="D:&#92;项目&#92;图框B.dwg"><div class="xref-actions"><button onclick="browseFrame()">选择 DWG</button></div>
 <p class="hint">M04 修复副本保存在原图旁，便于继续解析其他相对外参。重开验证通过后，结果栏会显示实际加载的图框路径。</p></div>
@@ -90,10 +90,10 @@
   <p class="hint">在 AutoCAD 2018 图形界面用 APPLOAD 加载后运行 CDRP_M06_ADVANCED 打开批量打印面板。PLDY 通用打印，TKDY 图框打印，PPP / JPJP 智能截屏。</p>
   <p class="hint warning">高级插件使用附件的原生 PDF 组件及 PowerShell 辅助工具，请用测试图纸和独立输出目录试用。AutoCAD 2014 请选择布局 PDF 插件。</p>
 </div></section></div>
-<section class="panel"><h2>④ 扫描、预览与执行</h2><div class="row wrap"><button class="primary" id="scanbtn" onclick="prepare()">① 只读扫描并生成预览</button><button id="applybtn" onclick="applyCopies()" disabled>② 确认并生成修复副本</button><button onclick="cancelJob()">取消当前任务</button><span id="status" class="status muted"></span></div><label>输出目录（M04 仅用于 CSV 报告，留空使用本机日志目录）</label><input id="outdir" type="text" placeholder="D:\CDRP_OUTPUT"><div class="progress" style="margin-top:11px"><div id="bar"></div></div><div class="status" id="current" style="margin:9px 0"></div><div class="hint">本机任务日志目录：<span id="logPath"></span> <button onclick="copyLogDir()">复制日志路径</button></div><div id="summary" class="hint"></div><div id="previews"></div><div id="results"></div></section><footer>CDRP 2014 v0.1.5 TEST · 本地 127.0.0.1 会话 · 数据不上传网络 · 扫描通过 ≠ 实机打印通过</footer></main>
+<section class="panel"><h2>④ 扫描、预览与执行</h2><div class="row wrap"><button class="primary" id="scanbtn" onclick="prepare()">只读扫描所选图纸</button><button id="replanBtn" onclick="replan()">生成文字／字体替换预览</button><button id="applybtn" onclick="applyCopies()" disabled>② 确认并生成修复副本</button><button onclick="cancelJob()">取消当前任务</button><span id="status" class="status muted"></span></div><label>输出目录（M04 仅用于 CSV 报告，留空使用本机日志目录）</label><input id="outdir" type="text" placeholder="D:\CDRP_OUTPUT"><div class="progress" style="margin-top:11px"><div id="bar"></div></div><div class="status" id="current" style="margin:9px 0"></div><div class="hint">本机任务日志目录：<span id="logPath"></span> <button onclick="copyLogDir()">复制日志路径</button></div><div id="summary" class="hint"></div><div id="previews"></div><div id="results"></div></section><footer>CDRP 2014 v0.1.5 TEST · 本地 127.0.0.1 会话 · 数据不上传网络 · 扫描通过 ≠ 实机打印通过</footer></main>
 <div class="modal-cover" id="foldermodal"><div class="modal"><h2>浏览 DWG、文件夹或桌面快捷方式</h2><div class="row"><button onclick="dirUp()">↑ 上一级</button><input id="dirpath" type="text" placeholder="文件夹路径，支持粘贴"><button onclick="loadDir(document.getElementById('dirpath').value)">转到</button></div><div id="dirlist" class="dirlist"></div><div class="row"><button class="primary grow" id="useDir" onclick="useDir()">使用当前文件夹</button><button onclick="document.getElementById('foldermodal').style.display='none'">取消</button></div></div></div>
 <script>
-const KEY='__SESSION_KEY__';let files=[], selected=new Set(), rules=[], previewConfig=null, previewToken='', lastState={}, currentDir='', busy=false, xrefScanConsole='', browseTarget='source', xrefChecked=new Set(), logDir='';
+const KEY='__SESSION_KEY__';let files=[], selected=new Set(), rules=[], previewConfig=null, previewToken='', lastState={}, currentDir='', busy=false, scanConsole='', browseTarget='source', xrefChecked=new Set(), logDir='';
 const $=id=>document.getElementById(id);const node=(tag,txt,cl)=>{let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cl)e.className=cl;return e};
 async function api(path,data){const r=await fetch(path,{method:data===undefined?'GET':'POST',headers:{'X-CDRP-Key':KEY,...(data===undefined?{}:{'Content-Type':'application/json'})},body:data===undefined?undefined:JSON.stringify(data)});if(!r.ok){let s='请求失败 '+r.status;try{s=(await r.json()).error||s}catch(e){}throw Error(s)};return r.json()}
 function say(message,isBad=false){$('filemsg').textContent=message;$('filemsg').className=isBad?'status bad':'status ok'};
@@ -124,42 +124,44 @@ function collectConfig(){
 function updateActions(){
   updateQuickPlot();
   const m04=$('xrefMode').checked;
-  $('scanbtn').hidden=m04;
   $('scanbtn').disabled=busy;
-  $('xrefScanBtn').hidden=!m04;
-  $('xrefScanBtn').disabled=busy;
+  $('replanBtn').hidden=m04;
+  $('replanBtn').disabled=busy||!lastState.scan_token||scanConsole!==$('console').value||!selected.size;
   $('previews').hidden=m04;
   $('applybtn').disabled=busy||(m04
-    ? !lastState.scan_token||xrefScanConsole!==$('console').value||!collectConfig().options.xref_choices.length||!$('expected').value.trim()
+    ? !lastState.scan_token||scanConsole!==$('console').value||!collectConfig().options.xref_choices.length||!$('expected').value.trim()
     : !previewToken||!lastState.changed);
 }
 function invalidatePreview(){
   if(previewToken){
     previewToken=''; previewConfig=null;
-    $('status').textContent='设置或文件选择发生变化，请重新扫描预览';
+    $('status').textContent='设置或文件选择发生变化，请重新生成预览';
   }
   updateActions();
-}
-async function scanXrefs(){
-  if(busy)return;
-  $('xrefMode').checked=true;
-  updateActions();
-  await prepare();
 }
 async function prepare(){
   if(busy)return;
   if(!selected.size){alert('请选择至少一张 DWG');return}
-  const config=collectConfig(), m04=config.options.xref_report;
-  if(m04){config.options.xref_choices=[];config.options.expected_frame=''}
-  if(!Number.isFinite(config.options.width)){alert('宽度倍率无效');return}
+  const config={console:$('console').value,files:[...selected],options:{width:1,xref_report:true}};
   if(!confirm('只读扫描 '+selected.size+' 张 DWG？'))return;
-  busy=true; updateActions();
+  busy=true;updateActions();
   try{
     await api('/api/prepare',config);
-    previewToken=''; previewConfig=m04?null:JSON.stringify(config);
-    lastState.scan_token='';
-    if(m04){xrefScanConsole=config.console;xrefChecked.clear()}
+    previewToken='';previewConfig=null;lastState.scan_token='';
+    scanConsole=config.console;xrefChecked.clear();
     $('status').textContent='只读扫描正在执行…';
+    await poll();
+  }catch(e){busy=false;updateActions();alert(e.message)}
+}
+async function replan(){
+  if($('replanBtn').disabled)return;
+  const config=collectConfig();
+  if(!Number.isFinite(config.options.width)){alert('宽度倍率无效');return}
+  const signature=JSON.stringify(config);
+  busy=true;updateActions();
+  try{
+    await api('/api/replan',{scan_token:lastState.scan_token,config});
+    previewConfig=signature;
     await poll();
   }catch(e){busy=false;updateActions();alert(e.message)}
 }
@@ -195,7 +197,7 @@ async function copySavedPath(path){
   catch(e){say('复制失败，请手动复制该路径',true)}
 }
 function chooseXrefs(on){for(const p of (lastState.previews||[])){if(!selected.has(p.source))continue;for(const x of (p.xrefs||[])){if(!canChooseXref(x)||!matchesXrefFilter(p.source,x))continue;let key=xrefKey(p.source,x);(on??!xrefChecked.has(key))?xrefChecked.add(key):xrefChecked.delete(key)}}invalidatePreview();renderCatalog(lastState.previews||[])}
-function setMappedFont(role,source,target){target=target.trim();if(!target){alert('请选择或输入要替代的 SHX 字体');return}let key=role+':'+source+'=';let lines=$('fonts').value.split('\n').filter(v=>v.trim()&&!v.startsWith(key));lines.push(key+target);$('fonts').value=lines.join('\n');invalidatePreview();say('已设置 '+source+' → '+target+'；重新扫描预览后才执行')}
+function setMappedFont(role,source,target){target=target.trim();if(!target){alert('请选择或输入要替代的 SHX 字体');return}let key=role+':'+source+'=';let lines=$('fonts').value.split('\n').filter(v=>v.trim()&&!v.startsWith(key));lines.push(key+target);$('fonts').value=lines.join('\n');invalidatePreview();say('已设置 '+source+' → '+target+'；重新生成预览后才执行')}
 function renderCatalog(items){
   const fontBody=$('fontCatalog'),xrefBody=$('xrefCatalog');fontBody.replaceChildren();xrefBody.replaceChildren();
   let missing=new Map(),candidates=new Map();
@@ -316,6 +318,10 @@ function updateQuickPlot(){
 function renderQuickPlot(){
   const list=$('quickPlotFiles'), chosen=quickPlotSelected[$('quickPlotSource').value];
   const visible=quickPlotMatches();
+  const drawingInfo=new Map((lastState.previews||[]).map(row=>[row.source,row]));
+  for(const row of lastState.results||[]){
+    if(row.status==='XREF_LOAD_VERIFIED')drawingInfo.set(row.output,drawingInfo.get(row.source));
+  }
   list.replaceChildren();
   for(const path of visible.slice(0,500)){
     const label=node('label',undefined,'row');
@@ -324,6 +330,8 @@ function renderQuickPlot(){
     box.type='checkbox';box.checked=chosen.has(path);
     box.onchange=()=>{box.checked?chosen.add(path):chosen.delete(path);updateQuickPlot()};
     label.append(box,node('span',drawingName(path),'path'));
+    const info=drawingInfo.get(path);
+    if(info?.plot_style_mode)label.append(node('span',(info.plot_layouts?.length||0)+' 个布局 · '+info.plot_style_mode.toUpperCase(),'hint'));
     list.append(label);
   }
   if(!visible.length)list.append(node('p','没有匹配的图纸','hint'));

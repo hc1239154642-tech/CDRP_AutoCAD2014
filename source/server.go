@@ -41,16 +41,18 @@ type JobState struct {
 	Warnings    int         `json:"warnings"`
 }
 type Preview struct {
-	Source      string          `json:"source"`
-	Status      string          `json:"status"`
-	ChangeCount int             `json:"change_count"`
-	Changes     []Change        `json:"changes"`
-	Warnings    []string        `json:"warnings"`
-	Xrefs       []Xref          `json:"xrefs"`
-	Styles      []Style         `json:"styles"`
-	Candidates  []FontCandidate `json:"candidates"`
-	Unsupported []string        `json:"unsupported"`
-	Risks       []string        `json:"risks"`
+	PlotStyleMode string          `json:"plot_style_mode"`
+	PlotLayouts   []string        `json:"plot_layouts"`
+	Source        string          `json:"source"`
+	Status        string          `json:"status"`
+	ChangeCount   int             `json:"change_count"`
+	Changes       []Change        `json:"changes"`
+	Warnings      []string        `json:"warnings"`
+	Xrefs         []Xref          `json:"xrefs"`
+	Styles        []Style         `json:"styles"`
+	Candidates    []FontCandidate `json:"candidates"`
+	Unsupported   []string        `json:"unsupported"`
+	Risks         []string        `json:"risks"`
 }
 type ResultRow struct {
 	Source string `json:"source"`
@@ -79,7 +81,7 @@ type AppServer struct {
 	core          string
 	files         map[string]string
 	plans         []Plan
-	xrefScans     map[string]Scan
+	drawingScans  map[string]Scan
 	nativePlot    nativePlotState
 	state         JobState
 	busy          bool
@@ -111,6 +113,7 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/delete", a.apiDelete)
 	mux.HandleFunc("/api/dirs", a.apiDirs)
 	mux.HandleFunc("/api/prepare", a.apiPrepare)
+	mux.HandleFunc("/api/replan", a.apiReplan)
 	mux.HandleFunc("/api/apply", a.apiApply)
 	mux.HandleFunc("/api/status", a.apiStatus)
 	mux.HandleFunc("/api/cancel", a.apiCancel)
@@ -279,7 +282,7 @@ func (a *AppServer) apiAdd(w http.ResponseWriter, r *http.Request) {
 	a.planSignature = ""
 	a.state.Token = ""
 	a.state.ScanToken = ""
-	a.xrefScans = nil
+	a.drawingScans = nil
 	total := len(a.files)
 	a.mu.Unlock()
 	jsonOut(w, map[string]any{"added": len(candidates), "total": total, "resolved": p})
@@ -325,7 +328,7 @@ func (a *AppServer) apiDelete(w http.ResponseWriter, r *http.Request) {
 	a.planSignature = ""
 	a.state.Token = ""
 	a.state.ScanToken = ""
-	a.xrefScans = nil
+	a.drawingScans = nil
 	jsonOut(w, map[string]any{"ok": true, "total": len(a.files)})
 }
 func (a *AppServer) apiDirs(w http.ResponseWriter, r *http.Request) {
@@ -433,7 +436,7 @@ func (a *AppServer) apiPrepare(w http.ResponseWriter, r *http.Request) {
 	a.planSignature = signature
 	a.busy = true
 	a.plans = nil
-	a.xrefScans = nil
+	a.drawingScans = nil
 	a.expectedFrame = req.Options.ExpectedFrame
 	a.console = req.Console
 	a.state = JobState{Phase: "scanning", Total: len(req.Files), Previews: []Preview{}, Results: []ResultRow{}, Current: "准备扫描"}
@@ -487,7 +490,7 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 		if len(plan.Changes) > 0 {
 			status = "PLANNED"
 		}
-		view := Preview{Source: file, Status: status, Changes: plan.Changes, ChangeCount: len(plan.Changes), Warnings: plan.Warnings, Xrefs: scan.Xrefs, Styles: scan.Styles, Candidates: scan.Candidates, Unsupported: scan.Unsupported, Risks: plotRisks(scan, req.Options.ExpectedFrame)}
+		view := previewForPlan(plan, status, req.Options.ExpectedFrame)
 		views = append(views, view)
 	}
 	a.mu.Lock()
@@ -514,9 +517,9 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 	} else {
 		a.state.Phase = "preview"
 		if req.Options.XrefReport {
-			a.xrefScans = make(map[string]Scan, len(plans))
+			a.drawingScans = make(map[string]Scan, len(plans))
 			for _, plan := range plans {
-				a.xrefScans[pathKey(plan.Scan.Source)] = plan.Scan
+				a.drawingScans[pathKey(plan.Scan.Source)] = plan.Scan
 			}
 			a.state.ScanToken = newToken()
 			a.plans = nil
@@ -526,6 +529,99 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 	}
 	a.mu.Unlock()
 }
+func previewForPlan(plan Plan, status, expectedFrame string) Preview {
+	scan := plan.Scan
+	return Preview{Source: scan.Source, Status: status, Changes: plan.Changes, ChangeCount: len(plan.Changes),
+		Warnings: plan.Warnings, Xrefs: scan.Xrefs, Styles: scan.Styles, Candidates: scan.Candidates,
+		Unsupported: scan.Unsupported, Risks: plotRisks(scan, expectedFrame),
+		PlotStyleMode: scan.PlotStyleMode, PlotLayouts: scan.PlotLayouts}
+}
+
+func (a *AppServer) apiReplan(w http.ResponseWriter, r *http.Request) {
+	if !a.authorize(w, r) {
+		return
+	}
+	var req struct {
+		ScanToken string      `json:"scan_token"`
+		Config    RequestPlan `json:"config"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	config := req.Config
+	if len(config.Files) == 0 || config.Options.XrefReport ||
+		len(config.Options.XrefChoices) > 0 || config.Options.XrefOldPath != "" {
+		jsonError(w, 400, "请选择图纸并填写文字或字体规则")
+		return
+	}
+	fonts, err := parseFontRules(config.FontRules)
+	if err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+	if err = validateTextRules(config.TextRules); err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+	signature, err := planSignature(config)
+	if err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || req.ScanToken == "" || req.ScanToken != a.state.ScanToken ||
+		pathKey(config.Console) != pathKey(a.console) {
+		jsonError(w, 409, "没有匹配的图纸扫描结果，请先只读扫描")
+		return
+	}
+	selected := make(map[string]Plan, len(config.Files))
+	var plans []Plan
+	total := 0
+	for _, file := range config.Files {
+		key := pathKey(file)
+		if _, exists := selected[key]; exists {
+			continue
+		}
+		scan, ok := a.drawingScans[key]
+		if !ok {
+			jsonError(w, 409, "所选图纸没有成功的扫描结果："+file)
+			return
+		}
+		plan, err := makePlan(scan, fonts, config.TextRules, config.Options)
+		if err != nil {
+			jsonError(w, 400, file+"："+err.Error())
+			return
+		}
+		selected[key] = plan
+		plans = append(plans, plan)
+		total += len(plan.Changes)
+	}
+	views := append([]Preview(nil), a.state.Previews...)
+	for i, view := range views {
+		key := pathKey(view.Source)
+		if plan, ok := selected[key]; ok {
+			status := "NO_CHANGE"
+			if len(plan.Changes) > 0 {
+				status = "PLANNED"
+			}
+			views[i] = previewForPlan(plan, status, config.Options.ExpectedFrame)
+		} else if scan, ok := a.drawingScans[key]; ok {
+			views[i] = previewForPlan(Plan{Scan: scan}, "NO_CHANGE", "")
+		}
+	}
+	a.plans = plans
+	a.planSignature = signature
+	a.state.Previews = views
+	a.state.Changed = total
+	a.state.Phase = "preview"
+	a.state.Token = newToken()
+	a.state.Error = ""
+	a.state.Current = ""
+	jsonOut(w, map[string]bool{"started": true})
+}
+
 func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 	if !a.authorize(w, r) {
 		return
@@ -566,7 +662,7 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var err error
-		plans, err = planScannedXrefs(req.Config, a.xrefScans)
+		plans, err = planScannedXrefs(req.Config, a.drawingScans)
 		if err != nil {
 			a.mu.Unlock()
 			jsonError(w, 400, err.Error())

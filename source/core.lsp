@@ -151,10 +151,12 @@
         (if resolved (cdrp:log (list "FONT_AVAILABLE" filename resolved))))))
   T)
 
-(defun cdrp:scan ()
+(defun cdrp:scan (/ layout)
   (cdrp:styles)
   (cdrp:font-candidates)
   (cdrp:blocks)
+  (cdrp:log (list "PLOT_MODE" (if (= (getvar "PSTYLEMODE") 1) "ctb" "stb")))
+  (foreach layout (layoutlist) (cdrp:log (list "PLOT_LAYOUT" layout)))
   (cdrp:log (list "RESULT" "SCANNED"))
   T)
 

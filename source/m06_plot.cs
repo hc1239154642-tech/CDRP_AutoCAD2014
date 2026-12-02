@@ -36,8 +36,7 @@ namespace Cdrp
                         string extension = db.PlotStyleMode ? ".ctb" : ".stb";
                         log.WriteLine("STYLE_MODE\t" + extension.Substring(1));
                         foreach (string name in validator.GetPlotStyleSheetList())
-                            if (name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                                log.WriteLine("STYLE\t" + Encode(name));
+                            log.WriteLine("STYLE\t" + Encode(name));
                         if (!String.IsNullOrEmpty(device))
                         {
                             validator.SetPlotConfigurationName(settings, device, null);

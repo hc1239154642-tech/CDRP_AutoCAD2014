@@ -712,3 +712,33 @@ func TestM06CatalogUsesCommonStylesAndDeviceDimensions(t *testing.T) {
 		t.Fatalf("unexpected mixed style catalog: %+v", state)
 	}
 }
+
+func TestSharedScanCanReplanWithoutCoreConsole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "drawing.dwg")
+	app := newAppServer("secret", "core.lsp")
+	app.console = filepath.Join(filepath.Dir(path), "accoreconsole.exe")
+	app.state.ScanToken = "scan"
+	raw := "PLOT_MODE\tctb\nPLOT_LAYOUT\tA2\nTEXT\tMODEL\tAB\tTEXT\tOLD\t1\tTEXT\nRESULT\tSCANNED\n"
+	scan, err := parseScan(path, raw, "source-checksum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.drawingScans = map[string]Scan{pathKey(path): scan}
+	app.state.Previews = []Preview{{Source: path}}
+	body, err := json.Marshal(map[string]any{"scan_token": "scan", "config": RequestPlan{
+		Console: app.console, Files: []string{path}, Options: Options{Width: 1, Model: true},
+		TextRules: []TextRule{{Old: "OLD", New: "NEW"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/replan", strings.NewReader(string(body)))
+	req.Header.Set("X-CDRP-Key", "secret")
+	rec := httptest.NewRecorder()
+	app.route().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || app.state.Token == "" || app.state.ScanToken != "scan" ||
+		app.state.Changed != 1 || app.plans[0].Scan.Checksum != "source-checksum" ||
+		app.state.Previews[0].PlotStyleMode != "ctb" || app.state.Previews[0].PlotLayouts[0] != "A2" {
+		t.Fatalf("replan: %d %s %+v", rec.Code, rec.Body, app.state)
+	}
+}

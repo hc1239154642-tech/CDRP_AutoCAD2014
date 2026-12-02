@@ -36,6 +36,7 @@ type nativePlotState struct {
 type nativePlotRequest struct {
 	Action, Console, Output, Device, Media, Style, Scale string
 	Files                                                []string
+	styleModes                                           []string
 }
 
 var plotScalePattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?:[0-9]+(\.[0-9]+)?$`)
@@ -96,6 +97,15 @@ func (a *AppServer) apiM06Plot(w http.ResponseWriter, r *http.Request) {
 			allowed[pathKey(row.Output)] = row.Output
 		}
 	}
+	cachedModes := make(map[string]string)
+	for key, scan := range a.drawingScans {
+		cachedModes[key] = scan.PlotStyleMode
+	}
+	for _, row := range a.state.Results {
+		if row.Status == "XREF_LOAD_VERIFIED" && row.Output != "" {
+			cachedModes[pathKey(row.Output)] = cachedModes[pathKey(row.Source)]
+		}
+	}
 	chosen := make([]string, 0, len(req.Files))
 	seen := map[string]bool{}
 	for _, file := range req.Files {
@@ -106,12 +116,27 @@ func (a *AppServer) apiM06Plot(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, 400, "图纸不在已导入清单或已验证副本中")
 			return
 		}
+		if req.Action == "catalog" {
+			mode := cachedModes[key]
+			if mode != "ctb" && mode != "stb" {
+				a.mu.Unlock()
+				jsonError(w, 409, "请先统一扫描所选图纸，再读取打印设备："+filepath.Base(path))
+				return
+			}
+			if !slices.Contains(req.styleModes, mode) {
+				req.styleModes = append(req.styleModes, mode)
+			}
+		}
 		if !seen[key] {
 			chosen = append(chosen, path)
 			seen[key] = true
 		}
 	}
 	req.Files = chosen
+	if req.Action == "catalog" {
+		// Query the local driver once. Per-DWG style modes came from the shared scan.
+		req.Files = chosen[:1]
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	a.cancel = cancel
 	a.busy = true
@@ -179,6 +204,10 @@ func (a *AppServer) runM06(ctx context.Context, req nativePlotRequest, cancel co
 				state.Error = filepath.Base(file) + "：" + err.Error()
 				break
 			}
+			state.Modes = req.styleModes
+			state.Styles = slices.DeleteFunc(state.Styles, func(style string) bool {
+				return len(state.Modes) != 1 || !strings.EqualFold(filepath.Ext(style), "."+state.Modes[0])
+			})
 			continue
 		}
 		row := ResultRow{Source: file, Output: output, Status: "PLOT_FAILED"}

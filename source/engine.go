@@ -68,17 +68,19 @@ type InsertInfo struct {
 	Rotation string `json:"rotation"`
 }
 type Scan struct {
-	XrefReported bool              `json:"-"`
-	ClipSettings map[string]string `json:"-"`
-	Source       string            `json:"source"`
-	Checksum     string            `json:"checksum"`
-	Styles       []Style           `json:"styles"`
-	Candidates   []FontCandidate   `json:"candidates"`
-	Xrefs        []Xref            `json:"xrefs"`
-	Inserts      []InsertInfo      `json:"inserts"`
-	Texts        []TextObject      `json:"texts"`
-	Unsupported  []string          `json:"unsupported"`
-	Raw          string            `json:"-"`
+	PlotStyleMode string
+	PlotLayouts   []string
+	XrefReported  bool              `json:"-"`
+	ClipSettings  map[string]string `json:"-"`
+	Source        string            `json:"source"`
+	Checksum      string            `json:"checksum"`
+	Styles        []Style           `json:"styles"`
+	Candidates    []FontCandidate   `json:"candidates"`
+	Xrefs         []Xref            `json:"xrefs"`
+	Inserts       []InsertInfo      `json:"inserts"`
+	Texts         []TextObject      `json:"texts"`
+	Unsupported   []string          `json:"unsupported"`
+	Raw           string            `json:"-"`
 }
 type FontRule struct {
 	Role   string `json:"role"`
@@ -237,6 +239,14 @@ func parseScan(source, raw, hash string) (Scan, error) {
 		case "XREF":
 			if len(parts) == 5 {
 				scan.Xrefs = append(scan.Xrefs, Xref{Name: parts[1], SavedPath: parts[2], Kind: parts[3], Flags: parts[4], PathType: xrefPathType(parts[2])})
+			}
+		case "PLOT_MODE":
+			if len(parts) == 2 {
+				scan.PlotStyleMode = parts[1]
+			}
+		case "PLOT_LAYOUT":
+			if len(parts) == 2 {
+				scan.PlotLayouts = append(scan.PlotLayouts, parts[1])
 			}
 		case "XREF_REPORT_COMPLETE":
 			scan.XrefReported = true
