@@ -918,6 +918,8 @@ func TestM03ProxyDiagnosticsAreReadOnlyAndVisible(t *testing.T) {
 		"TIANZHENG_PROXY_READ_ONLY",
 		"PROXY_READ_ONLY",
 		"AEC_OBJECT_READ_ONLY",
+		"(fix (/ hex-length 2.0))",
+		`(if valid (itoa total) "UNKNOWN")`,
 		"(cdrp:text-or-unknown ed owner en)",
 	} {
 		if !strings.Contains(source, marker) {
