@@ -84,11 +84,33 @@ func xrefPathType(path string) string {
 	switch {
 	case path == "", !strings.ContainsAny(path, "\\/:"):
 		return "无路径"
-	case filepath.IsAbs(path):
+	case filepath.IsAbs(path), xrefPathIsAbsolute(path):
 		return "绝对路径"
 	default:
 		return "相对路径"
 	}
+}
+
+func xrefPathIsAbsolute(path string) bool {
+	path = strings.ReplaceAll(path, "\\", "/")
+	return strings.HasPrefix(path, "//") ||
+		(len(path) >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+			path[1] == ':' && path[2] == '/')
+}
+
+func savedPathPointsTo(saved, target, host string) bool {
+	if canonicalXref(saved) == canonicalXref(target) {
+		return saved != ""
+	}
+	// A basename can fall back to the CAD search path. Keep replacements
+	// explicit for no-path references.
+	relative := strings.ReplaceAll(saved, "\\", "/")
+	if host == "" || xrefPathType(saved) != "相对路径" ||
+		strings.HasPrefix(relative, "/") || strings.Contains(relative, ":") {
+		return false
+	}
+	resolved := filepath.Join(filepath.Dir(host), filepath.FromSlash(relative))
+	return canonicalXref(resolved) == canonicalXref(target)
 }
 
 func decodeXrefField(value string) string {

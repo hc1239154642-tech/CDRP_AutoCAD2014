@@ -534,7 +534,7 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 					p.Warnings = append(p.Warnings, "外部参照不可安全重定向: "+x.Name)
 					break
 				}
-				if canonicalXref(x.SavedPath) != canonicalXref(absolute) || (scan.XrefReported && !loadedAt(x, absolute)) {
+				if !savedPathPointsTo(x.SavedPath, absolute, scan.Source) || (scan.XrefReported && !loadedAt(x, absolute)) {
 					p.Changes = append(p.Changes, Change{Kind: "XREF", Name: x.Name, Role: x.Kind, Original: x.SavedPath, New: absolute})
 				}
 				break
@@ -854,7 +854,7 @@ func verifyPlan(plan Plan, post Scan) []string {
 			}
 		} else if c.Kind == "XREF" {
 			x, ok := xrefs[c.Name]
-			if !ok || canonicalXref(x.SavedPath) != canonicalXref(c.New) {
+			if !ok || !savedPathPointsTo(x.SavedPath, c.New, post.Source) {
 				fail = append(fail, "外参 Saved Path 回读不一致: "+c.Name)
 			}
 			if plan.Scan.XrefReported && (!post.XrefReported || !loadedAt(x, c.New)) {

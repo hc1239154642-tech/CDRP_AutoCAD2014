@@ -103,3 +103,50 @@ else:
 		})
 	}
 }
+
+func TestM04RelativePathStillRequiresFoundAt(t *testing.T) {
+	root := t.TempDir()
+	host := filepath.Join(root, "plans", "host.dwg")
+	target := filepath.Join(root, "frame.dwg")
+	if err := os.WriteFile(target, []byte("AC1027"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := Scan{Source: host, XrefReported: true, Xrefs: []Xref{{
+		Name: "FRAME", Kind: "DIRECT", Flags: "4", SavedPath: "../frame.dwg",
+		Status: "Resolved", FoundAt: target,
+	}}}
+	options := Options{Width: 1, ExpectedFrame: target, XrefChoices: []XrefChoice{{
+		Source: host, Name: "FRAME", SavedPath: "../frame.dwg",
+	}}}
+	plan, err := makePlan(old, nil, nil, options)
+	if err != nil || len(plan.Changes) != 0 {
+		t.Fatalf("matching relative path should be kept: %+v, %v", plan, err)
+	}
+	post := old
+	post.Xrefs = append([]Xref(nil), old.Xrefs...)
+	old.Xrefs[0].FoundAt = filepath.Join(root, "other", "frame.dwg")
+	plan, err = makePlan(old, nil, nil, options)
+	if err != nil || len(plan.Changes) != 1 {
+		t.Fatalf("wrong actual path needs repair: %+v, %v", plan, err)
+	}
+	if failures := verifyPlan(plan, post); len(failures) != 0 {
+		t.Fatal(failures)
+	}
+	post.Xrefs[0].FoundAt = old.Xrefs[0].FoundAt
+	if failures := verifyPlan(plan, post); len(failures) == 0 {
+		t.Fatal("relative Saved Path alone must not pass")
+	}
+}
+
+func TestM04RecognizesWindowsPathTypes(t *testing.T) {
+	for path, expected := range map[string]string{
+		"C:\\Project\\Frame.dwg":       "绝对路径",
+		"\\\\server\\share\\Frame.dwg": "绝对路径",
+		"..\\xref\\Frame.dwg":          "相对路径",
+		"Frame.dwg":                    "无路径",
+	} {
+		if actual := xrefPathType(path); actual != expected {
+			t.Errorf("%q: got %q, want %q", path, actual, expected)
+		}
+	}
+}

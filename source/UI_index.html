@@ -14,7 +14,7 @@
 <div class="tab-panel" id="tab-xref">
 <label><input type="checkbox" id="xrefMode">使用 M04 普通图框替换</label>
 <p class="hint">开启后先扫描所选 DWG，再勾选图框参照、选择新图框 B 并生成预览。图框由你从扫描结果确认。嵌套和已卸载的外参仅供查看。</p>
-<div class="row wrap"><input id="xrefSearch" type="text" placeholder="按图纸路径、参照名或图框路径筛选"><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(false)">取消筛选勾选</button></div>
+<div class="row wrap"><button onclick="scanXrefs()">扫描所选图纸的外参</button><input id="xrefSearch" type="text" placeholder="按图纸路径、参照名或图框路径筛选"><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(null)">反选筛选结果</button><button onclick="chooseXrefs(false)">取消筛选勾选</button><button onclick="clearXrefs()">清空外参选择</button></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
 <div class="scroll" style="max-height:300px;margin-top:8px"><table class="table"><thead><tr><th>选择</th><th>DWG 文件</th><th>参照名</th><th>Saved Path</th><th>路径类型</th><th>参照类型</th><th>加载状态</th><th>Found At</th></tr></thead><tbody id="xrefCatalog"><tr><td colspan="8">尚未扫描</td></tr></tbody></table></div>
 <label for="expected">新图框 B 的 DWG 路径</label><div class="row"><input type="text" id="expected" placeholder="D:&#92;项目&#92;图框B.dwg"><button onclick="browseFrame()">选择 DWG</button><button onclick="prepare(true)">生成替换预览</button></div>
 <p class="hint">M04 修复副本保存在原图旁，便于继续解析其他相对外参。重开验证通过后，结果栏会显示实际加载的图框路径。</p></div>
@@ -32,7 +32,7 @@ async function addPath(){try{let r=await api('/api/add',{path:$('source').value,
 async function fetchFiles(){invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles()}
 function words(v){return v.trim().toLowerCase().split('|').map(s=>s.trim()).filter(Boolean)}
 function filtered(){let inc=words($('incl').value),exc=words($('excl').value);return files.filter(x=>{let n=x.toLowerCase();return (!inc.length||inc.some(w=>n.includes(w)))&&!exc.some(w=>n.includes(w))})}
-function drawFiles(){let f=filtered();$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;let tbody=$('filebody');tbody.replaceChildren();const frag=document.createDocumentFragment();for(let path of f.slice(0,5000)){let tr=node('tr');let td=node('td'),cb=node('input');cb.type='checkbox';cb.checked=selected.has(path);cb.onchange=()=>{invalidatePreview();cb.checked?selected.add(path):selected.delete(path);$('filecount').textContent=files.length+' 张 / 已选 '+selected.size};td.appendChild(cb);tr.appendChild(td);let filename=path.replaceAll('/','\\').split('\\').pop();tr.appendChild(node('td',filename));let cell=node('td',path,'path');cell.title=path;tr.appendChild(cell);frag.appendChild(tr)}tbody.appendChild(frag);if(f.length>5000){tbody.appendChild(node('tr','只展示前 5000 张；筛选可缩小范围'))}}
+function drawFiles(){let f=filtered();$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;let tbody=$('filebody');tbody.replaceChildren();const frag=document.createDocumentFragment();for(let path of f.slice(0,5000)){let tr=node('tr');let td=node('td'),cb=node('input');cb.type='checkbox';cb.checked=selected.has(path);cb.onchange=()=>{invalidatePreview();cb.checked?selected.add(path):selected.delete(path);$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;renderCatalog(lastState.previews||[])};td.appendChild(cb);tr.appendChild(td);let filename=path.replaceAll('/','\\').split('\\').pop();tr.appendChild(node('td',filename));let cell=node('td',path,'path');cell.title=path;tr.appendChild(cell);frag.appendChild(tr)}tbody.appendChild(frag);if(f.length>5000){tbody.appendChild(node('tr','只展示前 5000 张；筛选可缩小范围'))}}
 function selectFiltered(v){invalidatePreview();for(let f of filtered()){v?selected.add(f):selected.delete(f)}drawFiles()}
 function invertFiltered(){invalidatePreview();for(let f of filtered()){selected.has(f)?selected.delete(f):selected.add(f)}drawFiles()}
 async function removeSelected(){invalidatePreview();if(!selected.size)return;if(!confirm('确认仅从任务清单移出 '+selected.size+' 张图纸？磁盘文件不会被删除。'))return;try{await api('/api/delete',{paths:[...selected]});await fetchFiles()}catch(e){say(e.message,true)}}
@@ -56,13 +56,19 @@ function invalidatePreview(){
     $('status').textContent='设置或文件选择发生变化，请重新扫描预览';
   }
 }
-async function prepare(replacement=false){
+async function scanXrefs(){
+  if(busy)return;
+  $('xrefMode').checked=true;
+  await prepare(false,true);
+}
+async function prepare(replacement=false,xrefScanOnly=false){
   if(busy)return;
   if(!selected.size){alert('请选择至少一张 DWG');return}
   if(replacement && (!$('xrefMode').checked || !collectConfig().options.xref_choices.length || !$('expected').value.trim())){
     alert('请启用 M04，扫描并勾选直接外参，再选择新图框 B');return;
   }
   const config=collectConfig();
+  if(xrefScanOnly)config.options.xref_choices=[];
   if(!Number.isFinite(config.options.width)){alert('宽度倍率无效');return}
   if(!confirm('扫描并生成 '+selected.size+' 张 DWG 的预览？'))return;
   try{
@@ -77,7 +83,17 @@ function xrefKey(source,x){return JSON.stringify({source:source,name:x.name,save
 function matchesXrefFilter(source,x){let s=(source+' '+x.name+' '+x.saved_path+' '+(x.found_at||'')).toLowerCase(),q=$('xrefSearch').value.trim().toLowerCase();return !q||q.split('|').map(v=>v.trim()).filter(Boolean).some(v=>s.includes(v))}
 function canChooseXref(x){return $('xrefMode').checked && x.kind==='DIRECT' && !!x.status && !['Unknown','Unloaded'].includes(x.status)}
 const xrefStatus={Resolved:'已加载',Unloaded:'已卸载',Unresolved:'未解析',FileNotFound:'找不到文件',Unreferenced:'未使用',Unknown:'未知'};
-function chooseXrefs(on){for(const p of (lastState.previews||[])){if(!selected.has(p.source))continue;for(const x of (p.xrefs||[])){if(!canChooseXref(x)||!matchesXrefFilter(p.source,x))continue;let key=xrefKey(p.source,x);on?xrefChecked.add(key):xrefChecked.delete(key)}}invalidatePreview();renderCatalog(lastState.previews||[])}
+function updateXrefCount(){
+  $('xrefSelectionCount').textContent='已选 '+collectConfig().options.xref_choices.length+' 个直接外参';
+}
+function clearXrefs(){
+  xrefChecked.clear(); invalidatePreview(); renderCatalog(lastState.previews||[]);
+}
+async function copySavedPath(path){
+  try{await navigator.clipboard.writeText(path);say('Saved Path 已复制')}
+  catch(e){say('复制失败，请手动复制该路径',true)}
+}
+function chooseXrefs(on){for(const p of (lastState.previews||[])){if(!selected.has(p.source))continue;for(const x of (p.xrefs||[])){if(!canChooseXref(x)||!matchesXrefFilter(p.source,x))continue;let key=xrefKey(p.source,x);(on??!xrefChecked.has(key))?xrefChecked.add(key):xrefChecked.delete(key)}}invalidatePreview();renderCatalog(lastState.previews||[])}
 function setMappedFont(role,source,target){target=target.trim();if(!target){alert('请选择或输入要替代的 SHX 字体');return}let key=role+':'+source+'=';let lines=$('fonts').value.split('\n').filter(v=>v.trim()&&!v.startsWith(key));lines.push(key+target);$('fonts').value=lines.join('\n');invalidatePreview();say('已设置 '+source+' → '+target+'；重新扫描预览后才执行')}
 function renderCatalog(items){
   const fontBody=$('fontCatalog'),xrefBody=$('xrefCatalog');fontBody.replaceChildren();xrefBody.replaceChildren();
@@ -91,7 +107,8 @@ function renderCatalog(items){
     let action=node('td'),btn=node('button','设为替代');btn.onclick=()=>setMappedFont(m.role,m.origin,manual.value||sel.value);action.append(btn);tr.append(action);fontBody.append(tr);
   }
   let count=0;
-  for(const p of items){if(!selected.has(p.source))continue;for(const x of (p.xrefs||[])){if(!matchesXrefFilter(p.source,x))continue;count++;let tr=node('tr'),col=node('td'),cb=node('input');cb.type='checkbox';cb.disabled=!canChooseXref(x);let k=xrefKey(p.source,x);cb.checked=xrefChecked.has(k);cb.onchange=()=>{cb.checked?xrefChecked.add(k):xrefChecked.delete(k);invalidatePreview()};col.append(cb);tr.append(col);tr.append(node('td',p.source));tr.append(node('td',x.name));let path=node('td',x.saved_path);path.title=x.saved_path;tr.append(path,node('td',x.path_type),node('td',x.kind==='DIRECT'?'直接':'嵌套'),node('td',xrefStatus[x.status]||x.status||'请开启 M04 后扫描'),node('td',x.found_at||'—'));xrefBody.append(tr)}}
+  for(const p of items){if(!selected.has(p.source))continue;for(const x of (p.xrefs||[])){if(!matchesXrefFilter(p.source,x))continue;count++;let tr=node('tr'),col=node('td'),cb=node('input');cb.type='checkbox';cb.disabled=!canChooseXref(x);let k=xrefKey(p.source,x);cb.checked=xrefChecked.has(k);cb.onchange=()=>{cb.checked?xrefChecked.add(k):xrefChecked.delete(k);invalidatePreview();updateXrefCount()};col.append(cb);tr.append(col);tr.append(node('td',p.source));tr.append(node('td',x.name));let path=node('td',x.saved_path);path.title=x.saved_path;if(x.saved_path){const copy=node('button','复制');copy.onclick=()=>copySavedPath(x.saved_path);path.append(' ',copy)};tr.append(path,node('td',x.path_type),node('td',x.kind==='DIRECT'?'直接':'嵌套'),node('td',xrefStatus[x.status]||x.status||'请开启 M04 后扫描'),node('td',x.found_at||'—'));xrefBody.append(tr)}}
+  updateXrefCount();
   if(!count){let tr=node('tr'),c=node('td',items.length?'没有匹配外参（或扫描未成功）':'尚未扫描');c.colSpan=8;tr.append(c);xrefBody.append(tr)}
 }
 function renderPreview(items){let root=$('previews');root.replaceChildren();root.appendChild(node('h3','逐图纸预览（修改前 / 修改后）'));for(let item of items){let details=node('details',undefined,'preview-card');let summary=node('summary',item.source+' · '+item.status+' · '+(item.change_count||0)+' 项计划修改');details.appendChild(summary);if(item.styles?.length){let h=node('div','文字样式：'+item.styles.map(s=>`${s.name} [${s.main} | ${s.big}] ${s.main_status}`).join('；'),'hint');details.appendChild(h)};for(let c of (item.changes||[])){let line=node('div',undefined,'detail-row');line.append(node('b',c.kind+' '+(c.kind==='XREF'?c.name:c.role)),node('span',c.original),node('span','→ '+c.new+(c.new_width?'  宽度:'+c.old_width+' × 倍率 = '+c.new_width:'')));details.appendChild(line)};for(let x of item.xrefs||[]){details.appendChild(node('div','XREF ['+x.kind+'] '+x.name+' → '+x.saved_path,'hint'))};for(let risk of item.warnings||[]){details.appendChild(node('div','注意：'+risk,'hint warning'))};for(let risk of item.risks||[]){details.appendChild(node('div','出图校核：'+risk,'hint warning'))};root.appendChild(details)}}
