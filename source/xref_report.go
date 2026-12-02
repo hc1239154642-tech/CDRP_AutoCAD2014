@@ -1,0 +1,102 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+type xrefReportKey struct{}
+
+func withXrefReport(ctx context.Context, console, core string) (context.Context, func(), error) {
+	folder, err := os.MkdirTemp(filepath.Dir(core), "xref_")
+	if err != nil {
+		return ctx, nil, err
+	}
+	cleanup := func() { _ = os.RemoveAll(folder) }
+	source := filepath.Join(folder, "xref_report.cs")
+	dll := filepath.Join(folder, "CdrpXrefReport.dll")
+	code, err := assets.ReadFile("xref_report.cs")
+	if err == nil {
+		err = os.WriteFile(source, code, 0600)
+	}
+	if err != nil {
+		cleanup()
+		return ctx, nil, err
+	}
+
+	// Build against the exact managed API installed alongside this Core Console.
+	framework := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe")
+	args := []string{"/nologo", "/target:library", "/out:" + dll}
+	for _, assembly := range []string{"acdbmgd.dll", "accoremgd.dll", "acmgd.dll"} {
+		args = append(args, "/reference:"+filepath.Join(filepath.Dir(console), assembly))
+	}
+	args = append(args, source)
+	if output, err := exec.CommandContext(ctx, framework, args...).CombinedOutput(); err != nil {
+		cleanup()
+		return ctx, nil, fmt.Errorf("无法使用 AutoCAD 2014 程序集编译外参读取器：%w (%s)", err, trimStr(fromANSI(output), 1000))
+	}
+	return context.WithValue(ctx, xrefReportKey{}, dll), cleanup, nil
+}
+
+func xrefReaderExpression(core, taskDir, dll string, loadDLL bool) (string, error) {
+	directory, err := lispString(filepath.Dir(dll) + ";" + filepath.Dir(core) + ";" + taskDir)
+	if err != nil {
+		return "", err
+	}
+	expression := "(setq cdrp:trusted (getvar \"TRUSTEDPATHS\"))\n" +
+		"(setvar \"TRUSTEDPATHS\" (strcat cdrp:trusted \";\" " + directory + "))\n"
+	if loadDLL {
+		path, err := lispString(dll)
+		if err != nil {
+			return "", err
+		}
+		expression += "(command \"_.NETLOAD\" " + path + ")\n"
+	}
+	return expression, nil
+}
+
+func mergeXrefReport(raw, report string) (string, error) {
+	entries := strings.Split(strings.TrimRight(report, "\r\n"), "\n")
+	if strings.TrimSpace(entries[len(entries)-1]) != "COMPLETE" {
+		return "", errors.New("AutoCAD 外参图读取未完成")
+	}
+	var merged strings.Builder
+	merged.WriteString(raw)
+	merged.WriteString("\nXREF_REPORT_COMPLETE\n")
+	for _, line := range entries[:len(entries)-1] {
+		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(fields) != 3 {
+			return "", errors.New("AutoCAD 外参图报告格式无效")
+		}
+		merged.WriteString("XREF_FOUND\t" + strings.Join(fields, "\t") + "\n")
+	}
+	return merged.String(), nil
+}
+
+func xrefPathType(path string) string {
+	path = strings.TrimSpace(path)
+	switch {
+	case path == "", !strings.ContainsAny(path, "\\/:"):
+		return "无路径"
+	case filepath.IsAbs(path):
+		return "绝对路径"
+	default:
+		return "相对路径"
+	}
+}
+
+func decodeXrefField(value string) string {
+	raw, _ := base64.StdEncoding.DecodeString(value)
+	return string(raw)
+}
+
+func loadedAt(x Xref, target string) bool {
+	return x.Status == "Resolved" && filepath.IsAbs(x.FoundAt) &&
+		pathKey(x.FoundAt) == pathKey(target)
+}

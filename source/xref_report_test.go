@@ -1,0 +1,105 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestM04ReopensCopyAndRequiresActualFrame(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("mock executable needs a Unix shebang")
+	}
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("Python mock unavailable")
+	}
+	root := t.TempDir()
+	t.Setenv("CDRP_LOG_DIR", filepath.Join(root, "logs"))
+	source := filepath.Join(root, "host.dwg")
+	target := filepath.Join(root, "新图框.dwg")
+	console := filepath.Join(root, "accoreconsole.exe")
+
+	const mock = `#!/usr/bin/env python3
+import base64, os, pathlib, re, sys
+
+path = pathlib.Path(sys.argv[sys.argv.index('/i')+1])
+assert pathlib.Path.cwd() == path.parent
+assert path.name != 'host.dwg'
+script = pathlib.Path(sys.argv[sys.argv.index('/s')+1]).read_text()
+job = pathlib.Path(re.search(r'\(load "([^"]+)"\)', script)[1]).read_text()
+mode, report = re.search(r'\(cdrp:run "([^"]+)" "([^"]+)"', job).groups()
+saved = path.read_text()
+if mode == 'APPLY':
+    new_path = re.search(r'\("FRAME" "DIRECT" "old.dwg" "([^"]+)"\)', job)[1]
+    path.write_text(new_path)
+    pathlib.Path(report).write_text('SAVED\tCOMMAND_COMPLETED\nRESULT\tAPPLIED\n')
+else:
+    assert path.name.startswith('.CDRP_SCAN_')
+    clip = 'original-clip'
+    found = str(path.parent / saved)
+    if saved != 'old.dwg':
+        fault = os.getenv('CDRP_MOCK_FAULT')
+        if fault == 'wrong-frame':
+            found = str(path.parent / 'old.dwg')
+        if fault == 'clip-changed':
+            clip = 'changed-clip'
+        if fault == 'missing-report':
+            pathlib.Path(report).write_text('RESULT\tSCANNED\n')
+            sys.exit(0)
+    pathlib.Path(report).write_text(
+        'XREF\tFRAME\t' + saved + '\tDIRECT\t36\n' +
+        'INSERT\tMODEL\tAB\tFRAME\t1,2,0\t2\t2\t2\t0.25\n' +
+        'XCLIP\tAB\t' + clip + '\nRESULT\tSCANNED\n')
+    encode = lambda value: base64.b64encode(value.encode()).decode()
+    found_report = pathlib.Path(os.environ['CDRP_XREF_REPORT_FILE'])
+    found_report.write_text(encode('FRAME') + '\tResolved\t' + encode(found) + '\nCOMPLETE\n')
+`
+	for path, content := range map[string]string{source: "old.dwg", target: "AC1027", console: mock} {
+		if err := os.WriteFile(path, []byte(content), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.WithValue(context.Background(), xrefReportKey{}, filepath.Join(root, "mock.dll"))
+	scan, err := scanFile(ctx, console, source, filepath.Join(root, "core.lsp"))
+	if err != nil || len(scan.Xrefs) != 1 || scan.Xrefs[0].PathType != "无路径" ||
+		scan.Xrefs[0].FoundAt != filepath.Join(root, "old.dwg") || scan.Xrefs[0].Status != "Resolved" {
+		t.Fatalf("scan=%+v, err=%v", scan.Xrefs, err)
+	}
+	plan, err := makePlan(scan, nil, nil, Options{
+		Width: 1, XrefReport: true, ExpectedFrame: target,
+		XrefChoices: []XrefChoice{{Source: source, Name: scan.Xrefs[0].Name, SavedPath: scan.Xrefs[0].SavedPath}},
+	})
+	if err != nil || len(plan.Changes) != 1 {
+		t.Fatalf("plan=%+v, err=%v", plan, err)
+	}
+	for _, test := range []struct{ fault, errorText string }{
+		{},
+		{"wrong-frame", "实际加载路径不一致"},
+		{"clip-changed", "裁剪设置发生变化"},
+		{"missing-report", "未生成实际外参路径报告"},
+	} {
+		t.Run(test.fault, func(t *testing.T) {
+			t.Setenv("CDRP_MOCK_FAULT", test.fault)
+			out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", plan)
+			if test.errorText == "" {
+				if err != nil || filepath.Dir(out) != root {
+					t.Fatalf("out=%s err=%v", out, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), test.errorText) ||
+				!strings.Contains(out, "_NEEDS_REVIEW_") {
+				t.Fatalf("out=%s err=%v", out, err)
+			}
+			if _, statErr := os.Stat(out); statErr != nil {
+				t.Fatal(statErr)
+			}
+			original, readErr := os.ReadFile(source)
+			if readErr != nil || string(original) != "old.dwg" {
+				t.Fatalf("original=%s err=%v", original, readErr)
+			}
+		})
+	}
+}

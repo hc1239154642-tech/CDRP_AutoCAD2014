@@ -1,0 +1,2 @@
+bin/CDRP_AutoCAD2014_TEST_v0.1.5_x64.exe: PE32+ executable for MS Windows 6.01 (GUI), x86-64, 8 sections
+bin/CDRP_AutoCAD2014_TEST_v0.1.5_x86.exe: PE32 executable for MS Windows 6.01 (GUI), Intel i386, 6 sections
