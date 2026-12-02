@@ -925,9 +925,12 @@ func TestM03ProxyDiagnosticsAreReadOnlyAndVisible(t *testing.T) {
 		}
 	}
 	start := strings.Index(source, "(defun cdrp:subclasses")
+	if start < 0 {
+		t.Fatal("M03 read-only helper block is missing")
+	}
 	end := strings.Index(source[start:], "(defun cdrp:num")
-	if start < 0 || end < 0 {
-		t.Fatal("M03 read-only helper block boundaries are missing")
+	if end < 0 {
+		t.Fatal("M03 read-only helper block boundary is missing")
 	}
 	helpers := strings.ToLower(source[start : start+end])
 	for _, forbidden := range []string{"entmod", "entdel", "(command"} {
