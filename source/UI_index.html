@@ -36,6 +36,14 @@
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
+  <h3>AutoCAD 2014 · CAD 批量打图精灵</h3>
+  <p class="hint">单独安装打图精灵后，在 AutoCAD 图形界面运行 <code>QPlot</code>。在多文档打印中添加本次已通过图框加载验证的副本，再选择打印机和图框识别方式。</p>
+  <div class="row wrap">
+    <button onclick="copyQPlot('command')">复制 QPlot 命令</button>
+    <button id="quickPlotCopies" onclick="copyQPlot('drawings')" disabled>复制已验证副本路径</button>
+    <span class="hint" id="quickPlotCount" aria-live="polite">本次已验证 0 张</span>
+  </div>
+  <p class="hint" id="quickPlotStatus" role="status"></p>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
   <button onclick="downloadM06(true)">下载批量打印与智能截屏插件</button>
   <p class="hint">在 AutoCAD 2018 图形界面用 APPLOAD 加载后运行 CDRP_M06_ADVANCED 打开批量打印面板。PLDY 通用打印，TKDY 图框打印，PPP / JPJP 智能截屏。</p>
@@ -51,7 +59,7 @@ function say(message,isBad=false){$('filemsg').textContent=message;$('filemsg').
 async function setup(){try{let a=await api('/api/info');$('console').value=a.console;$('outdir').value=a.output;$('source').value=a.desktop;logDir=a.log_dir||'';$('logPath').textContent=logDir;if(a.ansi_code_page!==936){say('安全警告：当前系统 ANSI 代码页 '+a.ansi_code_page+'（需要 936 才能安全运行 AutoCAD 2014 中文脚本）',true)}await fetchFiles();}catch(e){say(e.message,true)}}
 function copyField(id){navigator.clipboard.writeText($(id).value).then(()=>say('完整路径已复制')).catch(()=>{ $(id).select();document.execCommand('copy');say('已复制路径（兼容方式）')})}
 async function addPath(){try{let r=await api('/api/add',{path:$('source').value,recursive:$('recursive').checked});say('识别路径：'+r.resolved+'；本次加载 '+r.added+' 张，清单总计 '+r.total+' 张');await fetchFiles()}catch(e){say(e.message,true)}}
-async function fetchFiles(){lastState.scan_token='';xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles()}
+async function fetchFiles(){lastState.scan_token='';lastState.results=[];xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles()}
 function words(v){return v.trim().toLowerCase().split('|').map(s=>s.trim()).filter(Boolean)}
 function filtered(){let inc=words($('incl').value),exc=words($('excl').value);return files.filter(x=>{let n=x.toLowerCase();return (!inc.length||inc.some(w=>n.includes(w)))&&!exc.some(w=>n.includes(w))})}
 function drawFiles(){let f=filtered();$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;let tbody=$('filebody');tbody.replaceChildren();const frag=document.createDocumentFragment();for(let path of f.slice(0,5000)){let tr=node('tr');let td=node('td'),cb=node('input');cb.type='checkbox';cb.checked=selected.has(path);cb.onchange=()=>{invalidatePreview();cb.checked?selected.add(path):selected.delete(path);$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;renderCatalog(lastState.previews||[])};td.appendChild(cb);tr.appendChild(td);let filename=path.replaceAll('/','\\').split('\\').pop();tr.appendChild(node('td',filename));let cell=node('td',path,'path');cell.title=path;tr.appendChild(cell);frag.appendChild(tr)}tbody.appendChild(frag);if(f.length>5000){tbody.appendChild(node('tr','只展示前 5000 张；筛选可缩小范围'))}}
@@ -73,6 +81,7 @@ function collectConfig(){
   };
 }
 function updateActions(){
+  updateQuickPlot();
   const m04=$('xrefMode').checked;
   $('scanbtn').hidden=m04;
   $('scanbtn').disabled=busy;
@@ -237,6 +246,31 @@ function renderResults(rows){
   }
 }
 async function poll(){try{let s=await api('/api/status');lastState=s;busy=s.phase==='scanning'||s.phase==='applying';$('status').textContent=s.phase+' · '+s.progress+'/'+s.total; $('bar').style.width=s.total?((s.progress/s.total)*100).toFixed(2)+'%':'0%';$('current').textContent=s.current||s.error||'';$('summary').textContent='已扫描 '+s.scanned+' 张 · 计划修改 '+s.changed+' 项 · XREF '+s.xrefs+' 个 · 不支持对象 '+s.unsupported+' 个 · 警告 '+s.warnings+' 项';previewToken=previewConfig===JSON.stringify(collectConfig())?(s.token||''):'';updateActions();renderPreview(s.previews||[]);renderCatalog(s.previews||[]);renderResults(s.results||[]);if(busy)setTimeout(poll,1400)}catch(e){$('status').textContent='状态读取失败: '+e.message;setTimeout(poll,2500)}}
+function quickPlotDrawings(rows){
+  return [...new Set((rows||[])
+    .filter(row=>row.status==='XREF_LOAD_VERIFIED' && row.output)
+    .map(row=>row.output))];
+}
+function updateQuickPlot(){
+  const count=quickPlotDrawings(lastState.results).length;
+  $('quickPlotCount').textContent='本次已验证 '+count+' 张';
+  $('quickPlotCopies').disabled=busy||count===0;
+}
+async function copyQPlot(kind){
+  const paths=quickPlotDrawings(lastState.results);
+  if(kind==='drawings' && (busy||!paths.length))return;
+  const text=kind==='command'?'QPlot':paths.map(path=>'"'+path+'"').join(' ');
+  try{
+    await navigator.clipboard.writeText(text);
+    $('quickPlotStatus').textContent=kind==='command'
+      ? '已复制命令，请在 AutoCAD 命令行粘贴运行。'
+      : '已复制 '+paths.length+' 张副本的完整路径，可粘贴到多文档添加文件对话框。';
+  }catch{
+    $('quickPlotStatus').textContent=kind==='command'
+      ? '复制失败，请在 CAD 命令行输入 QPlot。'
+      : '复制失败，可展开逐图纸结果查看副本路径。';
+  }
+}
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function closeApp(){if(!confirm('关闭 CDRP 程序？'))return;try{await api('/api/exit',{});document.body.replaceChildren(node('h2','CDRP 已关闭，可以关闭此浏览器标签。'))}catch(e){alert(e.message)}}
