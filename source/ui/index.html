@@ -36,12 +36,49 @@
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
-  <h3>AutoCAD 2014 · CAD 批量打图精灵</h3>
-  <p class="hint">单独安装打图精灵后，在 AutoCAD 图形界面运行 <code>QPlot</code>。在多文档打印中添加本次已通过图框加载验证的副本，再选择打印机和图框识别方式。</p>
-  <div class="row wrap">
+  <h3>AutoCAD 2014 · QPlot 出图前选择</h3>
+  <p class="hint">在这里选图纸和出图条件。复制所选路径后，在已安装打图精灵的 AutoCAD 图形界面运行 <code>QPlot</code>，在多文档打印中添加文件，并按下方条件设置识别和打印。</p>
+  <label for="quickPlotSource">图纸来源</label>
+  <select id="quickPlotSource">
+    <option value="source">已导入 DWG</option>
+    <option value="verified">M04 已验证修复副本</option>
+  </select>
+  <label for="quickPlotFilter">筛选打印图纸</label>
+  <input id="quickPlotFilter" type="text" placeholder="按文件名或路径筛选">
+  <div class="row wrap" style="margin:8px 0">
+    <button type="button" onclick="selectQuickPlotMatches(true)">勾选筛选结果</button>
+    <button type="button" onclick="selectQuickPlotMatches(false)">取消筛选勾选</button>
+    <span class="hint" id="quickPlotCount" aria-live="polite"></span>
+  </div>
+  <div class="scroll" style="max-height:180px"><div id="quickPlotFiles"></div></div>
+  <div class="two" style="margin-top:10px">
+    <div><label for="quickPlotSpace">打印空间</label><select id="quickPlotSpace">
+      <option>模型空间</option><option>图纸空间（布局）</option>
+    </select></div>
+    <div><label for="quickPlotMode">图框识别模式</label><select id="quickPlotMode">
+      <option value="frames">多图模式 · 分析图框</option><option value="range">按范围打印</option>
+    </select></div>
+  </div>
+  <fieldset id="quickPlotKinds" style="margin:10px 0">
+    <legend>识别图框类型</legend>
+    <div class="row wrap">
+      <label><input type="checkbox" value="块参照或外部参照" checked>块参照或外部参照</label>
+      <label><input type="checkbox" value="连续多段线" checked>连续多段线</label>
+      <label><input type="checkbox" value="直线">直线</label>
+    </div>
+    <label for="quickPlotLayer">图框所在层（可选）</label>
+    <input type="text" id="quickPlotLayer">
+  </fieldset>
+  <div class="two">
+    <div><label for="quickPlotDevice">打印机或 PC3</label><input type="text" id="quickPlotDevice" value="DWG To PDF.pc3"></div>
+    <div><label for="quickPlotPaper">纸张与方向</label><input type="text" id="quickPlotPaper" placeholder="例如 A3 横向"></div>
+    <div><label for="quickPlotStyle">打印样式（CTB/STB）</label><input type="text" id="quickPlotStyle" placeholder="例如 monochrome.ctb"></div>
+    <div><label for="quickPlotScale">比例</label><input type="text" id="quickPlotScale" placeholder="例如 1:100 或布满图纸"></div>
+  </div>
+  <div class="row wrap" style="margin-top:10px">
     <button onclick="copyQPlot('command')">复制 QPlot 命令</button>
-    <button id="quickPlotCopies" onclick="copyQPlot('drawings')" disabled>复制已验证副本路径</button>
-    <span class="hint" id="quickPlotCount" aria-live="polite">本次已验证 0 张</span>
+    <button id="quickPlotCopies" onclick="copyQPlot('drawings')" disabled>复制所选 DWG 路径</button>
+    <button onclick="copyQPlot('settings')">复制出图设置单</button>
   </div>
   <p class="hint" id="quickPlotStatus" role="status"></p>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
@@ -59,7 +96,7 @@ function say(message,isBad=false){$('filemsg').textContent=message;$('filemsg').
 async function setup(){try{let a=await api('/api/info');$('console').value=a.console;$('outdir').value=a.output;$('source').value=a.desktop;logDir=a.log_dir||'';$('logPath').textContent=logDir;if(a.ansi_code_page!==936){say('安全警告：当前系统 ANSI 代码页 '+a.ansi_code_page+'（需要 936 才能安全运行 AutoCAD 2014 中文脚本）',true)}await fetchFiles();}catch(e){say(e.message,true)}}
 function copyField(id){navigator.clipboard.writeText($(id).value).then(()=>say('完整路径已复制')).catch(()=>{ $(id).select();document.execCommand('copy');say('已复制路径（兼容方式）')})}
 async function addPath(){try{let r=await api('/api/add',{path:$('source').value,recursive:$('recursive').checked});say('识别路径：'+r.resolved+'；本次加载 '+r.added+' 张，清单总计 '+r.total+' 张');await fetchFiles()}catch(e){say(e.message,true)}}
-async function fetchFiles(){lastState.scan_token='';lastState.results=[];xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles()}
+async function fetchFiles(){lastState.scan_token='';lastState.results=[];xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles();renderQuickPlot()}
 function words(v){return v.trim().toLowerCase().split('|').map(s=>s.trim()).filter(Boolean)}
 function filtered(){let inc=words($('incl').value),exc=words($('excl').value);return files.filter(x=>{let n=x.toLowerCase();return (!inc.length||inc.some(w=>n.includes(w)))&&!exc.some(w=>n.includes(w))})}
 function drawFiles(){let f=filtered();$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;let tbody=$('filebody');tbody.replaceChildren();const frag=document.createDocumentFragment();for(let path of f.slice(0,5000)){let tr=node('tr');let td=node('td'),cb=node('input');cb.type='checkbox';cb.checked=selected.has(path);cb.onchange=()=>{invalidatePreview();cb.checked?selected.add(path):selected.delete(path);$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;renderCatalog(lastState.previews||[])};td.appendChild(cb);tr.appendChild(td);let filename=path.replaceAll('/','\\').split('\\').pop();tr.appendChild(node('td',filename));let cell=node('td',path,'path');cell.title=path;tr.appendChild(cell);frag.appendChild(tr)}tbody.appendChild(frag);if(f.length>5000){tbody.appendChild(node('tr','只展示前 5000 张；筛选可缩小范围'))}}
@@ -245,31 +282,79 @@ function renderResults(rows){
     root.append(card);
   }
 }
-async function poll(){try{let s=await api('/api/status');lastState=s;busy=s.phase==='scanning'||s.phase==='applying';$('status').textContent=s.phase+' · '+s.progress+'/'+s.total; $('bar').style.width=s.total?((s.progress/s.total)*100).toFixed(2)+'%':'0%';$('current').textContent=s.current||s.error||'';$('summary').textContent='已扫描 '+s.scanned+' 张 · 计划修改 '+s.changed+' 项 · XREF '+s.xrefs+' 个 · 不支持对象 '+s.unsupported+' 个 · 警告 '+s.warnings+' 项';previewToken=previewConfig===JSON.stringify(collectConfig())?(s.token||''):'';updateActions();renderPreview(s.previews||[]);renderCatalog(s.previews||[]);renderResults(s.results||[]);if(busy)setTimeout(poll,1400)}catch(e){$('status').textContent='状态读取失败: '+e.message;setTimeout(poll,2500)}}
-function quickPlotDrawings(rows){
-  return [...new Set((rows||[])
+async function poll(){try{let s=await api('/api/status');lastState=s;busy=s.phase==='scanning'||s.phase==='applying';$('status').textContent=s.phase+' · '+s.progress+'/'+s.total; $('bar').style.width=s.total?((s.progress/s.total)*100).toFixed(2)+'%':'0%';$('current').textContent=s.current||s.error||'';$('summary').textContent='已扫描 '+s.scanned+' 张 · 计划修改 '+s.changed+' 项 · XREF '+s.xrefs+' 个 · 不支持对象 '+s.unsupported+' 个 · 警告 '+s.warnings+' 项';previewToken=previewConfig===JSON.stringify(collectConfig())?(s.token||''):'';updateActions();renderPreview(s.previews||[]);renderCatalog(s.previews||[]);renderResults(s.results||[]);renderQuickPlot();if(busy)setTimeout(poll,1400)}catch(e){$('status').textContent='状态读取失败: '+e.message;setTimeout(poll,2500)}}
+const quickPlotSelected={source:new Set(),verified:new Set()};
+function quickPlotDrawings(){
+  if($('quickPlotSource').value==='source')return files;
+  return [...new Set((lastState.results||[])
     .filter(row=>row.status==='XREF_LOAD_VERIFIED' && row.output)
     .map(row=>row.output))];
 }
+function quickPlotMatches(){
+  const terms=words($('quickPlotFilter').value);
+  return quickPlotDrawings().filter(path=>!terms.length||terms.some(term=>path.toLowerCase().includes(term)));
+}
+function quickPlotPaths(){
+  const chosen=quickPlotSelected[$('quickPlotSource').value];
+  return quickPlotDrawings().filter(path=>chosen.has(path));
+}
 function updateQuickPlot(){
-  const count=quickPlotDrawings(lastState.results).length;
-  $('quickPlotCount').textContent='本次已验证 '+count+' 张';
+  const count=quickPlotPaths().length;
+  $('quickPlotCount').textContent='已选 '+count+' / '+quickPlotDrawings().length+' 张';
   $('quickPlotCopies').disabled=busy||count===0;
 }
+function renderQuickPlot(){
+  const list=$('quickPlotFiles'), chosen=quickPlotSelected[$('quickPlotSource').value];
+  const visible=quickPlotMatches();
+  list.replaceChildren();
+  for(const path of visible.slice(0,500)){
+    const label=node('label',undefined,'row');
+    label.title=path;
+    const box=node('input');
+    box.type='checkbox';box.checked=chosen.has(path);
+    box.onchange=()=>{box.checked?chosen.add(path):chosen.delete(path);updateQuickPlot()};
+    label.append(box,node('span',drawingName(path),'path'));
+    list.append(label);
+  }
+  if(!visible.length)list.append(node('p','没有匹配的图纸','hint'));
+  if(visible.length>500)list.append(node('p','显示前 500 张；批量勾选适用于全部筛选结果。','hint'));
+  updateQuickPlot();
+}
+function selectQuickPlotMatches(on){
+  const chosen=quickPlotSelected[$('quickPlotSource').value];
+  for(const path of quickPlotMatches())on?chosen.add(path):chosen.delete(path);
+  renderQuickPlot();
+}
+function quickPlotSettings(){
+  const frames=$('quickPlotMode').value==='frames';
+  const kinds=[...$('quickPlotKinds').querySelectorAll('input[type=checkbox]:checked')].map(box=>box.value);
+  if(frames&&!kinds.length)throw Error('请至少选择一种图框类型。');
+  const lines=['QPlot 出图设置','打印空间：'+$('quickPlotSpace').value,
+    '图框识别模式：'+$('quickPlotMode').selectedOptions[0].textContent];
+  if(frames){
+    lines.push('图框类型：'+kinds.join('、'));
+    if($('quickPlotLayer').value.trim())lines.push('图框所在层：'+$('quickPlotLayer').value.trim());
+  }
+  for(const [id,label] of [['quickPlotDevice','打印机或 PC3'],['quickPlotPaper','纸张与方向'],
+    ['quickPlotStyle','打印样式'],['quickPlotScale','比例']]){
+    const value=$(id).value.trim();
+    if(value)lines.push(label+'：'+value);
+  }
+  return lines.join('\n');
+}
 async function copyQPlot(kind){
-  const paths=quickPlotDrawings(lastState.results);
+  const status=$('quickPlotStatus'), paths=quickPlotPaths();
   if(kind==='drawings' && (busy||!paths.length))return;
-  const text=kind==='command'?'QPlot':paths.map(path=>'"'+path+'"').join(' ');
+  let text;
+  try{
+    text=kind==='command'?'QPlot':kind==='settings'?quickPlotSettings():paths.map(path=>'"'+path+'"').join(' ');
+  }catch(e){status.textContent=e.message;return}
   try{
     await navigator.clipboard.writeText(text);
-    $('quickPlotStatus').textContent=kind==='command'
-      ? '已复制命令，请在 AutoCAD 命令行粘贴运行。'
-      : '已复制 '+paths.length+' 张副本的完整路径，可粘贴到多文档添加文件对话框。';
-  }catch{
-    $('quickPlotStatus').textContent=kind==='command'
-      ? '复制失败，请在 CAD 命令行输入 QPlot。'
-      : '复制失败，可展开逐图纸结果查看副本路径。';
-  }
+    status.textContent=kind==='command'?'已复制命令，请在 AutoCAD 命令行粘贴运行。'
+      :kind==='settings'?'已复制设置单，请在 QPlot 中按单填写。'
+      :'已复制 '+paths.length+' 张 DWG 的路径，可粘贴到多文档添加文件对话框。';
+  }catch{status.textContent='复制失败，请检查浏览器剪贴板权限。'}
 }
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
@@ -302,5 +387,8 @@ for (let id of ['console','fonts','model','paper','blocks','onlymissing','width'
   $(id).addEventListener('input',invalidatePreview);$(id).addEventListener('change',invalidatePreview);
 }
 $('xrefMode').addEventListener('change',()=>{xrefChecked.clear();renderCatalog(lastState.previews||[])});
+$('quickPlotSource').addEventListener('change',renderQuickPlot);
+$('quickPlotFilter').addEventListener('input',renderQuickPlot);
+$('quickPlotMode').addEventListener('change',()=>{$('quickPlotKinds').disabled=$('quickPlotMode').value!=='frames'});
 renderRules();updateActions();setup();
 </script></body></html>
