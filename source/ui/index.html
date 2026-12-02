@@ -5,8 +5,16 @@
 #tab-xref .xref-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 #tab-xref .xref-actions button{flex:0 0 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 #tab-xref .xref-field{display:block;width:100%;min-width:0}
+
+.drawing-card summary{cursor:pointer;overflow-wrap:anywhere}
+.drawing-status{font-size:.85rem;color:#495d76;margin-left:8px}
+.drawing-status.warning{color:#905000}
+.drawing-card p{margin:8px 0;overflow-wrap:anywhere}
+.drawing-details{margin-top:8px;overflow-wrap:anywhere}
+.drawing-card .detail-row{white-space:pre-wrap;overflow-wrap:anywhere}
+.drawing-details .output{white-space:pre-wrap;overflow-wrap:anywhere}
 </style></head><body>
-<header><div><h1>CAD Drawing Repair Pro <span class="chip">2014 · M04 修复测试版</span></h1><small>批量读取 DWG · 缺失 SHX 字体修复 · 文字替换 · M04 普通图框替换 · 修复副本</small></div><button onclick="closeApp()">关闭程序</button></header>
+<header><div><h1>CAD Drawing Repair Pro <span class="chip">2014 · M04 简洁预览测试版</span></h1><small>批量读取 DWG · 缺失 SHX 字体修复 · 文字替换 · M04 普通图框替换 · 修复副本</small></div><button onclick="closeApp()">关闭程序</button></header>
 <main class="container"><div id="banner">安全测试版：不覆盖原 DWG。天正自定义对象、CAD 表格写入和实际批量 PDF 打印尚未开放；AutoCAD 2014 实机验收尚未完成。</div>
 <section class="panel"><h2>① AutoCAD 2014 引擎与文件来源</h2><label>AutoCAD 2014 Core Console（accoreconsole.exe）</label><div class="row"><input id="console" type="text" placeholder="例如 C:\Program Files\Autodesk\AutoCAD 2014\accoreconsole.exe"><button onclick="copyField('console')">复制</button></div>
 <div class="three"><div style="grid-column:span 2"><label>DWG 文件、项目文件夹或桌面 .lnk 快捷方式</label><div class="row"><input id="source" type="text" placeholder="Ctrl+V 粘贴完整路径，支持中文路径"><button onclick="copyField('source')">复制</button></div></div><div><label>导入</label><div class="row"><button onclick="browseFolder()">浏览</button><button class="primary grow" onclick="addPath()">加载路径</button></div></div></div>
@@ -115,8 +123,80 @@ function renderCatalog(items){
   updateXrefCount();
   if(!count){let tr=node('tr'),c=node('td',items.length?'没有匹配外参（或扫描未成功）':'尚未扫描');c.colSpan=8;tr.append(c);xrefBody.append(tr)}
 }
-function renderPreview(items){let root=$('previews');root.replaceChildren();root.appendChild(node('h3','逐图纸预览（修改前 / 修改后）'));for(let item of items){let details=node('details',undefined,'preview-card');let summary=node('summary',item.source+' · '+item.status+' · '+(item.change_count||0)+' 项计划修改');details.appendChild(summary);if(item.styles?.length){let h=node('div','文字样式：'+item.styles.map(s=>`${s.name} [${s.main} | ${s.big}] ${s.main_status}`).join('；'),'hint');details.appendChild(h)};for(let c of (item.changes||[])){let line=node('div',undefined,'detail-row');line.append(node('b',c.kind+' '+(c.kind==='XREF'?c.name:c.role)),node('span',c.original),node('span','→ '+c.new+(c.new_width?'  宽度:'+c.old_width+' × 倍率 = '+c.new_width:'')));details.appendChild(line)};for(let x of item.xrefs||[]){details.appendChild(node('div','XREF ['+x.kind+'] '+x.name+' → '+x.saved_path,'hint'))};for(let risk of item.warnings||[]){details.appendChild(node('div','注意：'+risk,'hint warning'))};for(let risk of item.risks||[]){details.appendChild(node('div','出图校核：'+risk,'hint warning'))};root.appendChild(details)}}
-function renderResults(rows){let root=$('results');root.replaceChildren();if(!rows?.length)return;root.appendChild(node('h3','逐图纸结果'));for(let r of rows){let line=node('div',r.status+'  |  '+r.source+'  |  '+(r.output||'')+'\n'+(r.note||''),'output');line.style.margin='6px 0';root.appendChild(line)}}
+const drawingStatuses={
+  PLANNED:'待修改',NO_CHANGE:'无需修改',SCAN_FAILED:'扫描失败',PLAN_FAILED:'预览失败',
+  CANCELED:'已取消',NEEDS_REVIEW:'需复核',XREF_LOAD_VERIFIED:'图框加载已验证',
+  POSTSCAN_PASSED_NOT_CAD_ACCEPTED:'回读通过'
+};
+function drawingName(path){return (path||'').split(/[\\/]/).pop()}
+function drawingCard(row, count, open){
+  const card=node('details',undefined,'preview-card drawing-card');
+  card.dataset.source=row.source;
+  card.open=open.has(row.source);
+  const summary=node('summary');
+  summary.title=row.source;
+  const status=drawingStatuses[row.status]||row.status;
+  const warning=['SCAN_FAILED','PLAN_FAILED','NEEDS_REVIEW'].includes(row.status);
+  summary.append(node('strong',drawingName(row.source)),
+    node('span',status+(count?' · '+count+' 项修改':''),'drawing-status'+(warning?' warning':'')));
+  card.append(summary);
+  return card;
+}
+function openDrawings(root){
+  return new Set([...root.querySelectorAll('details.drawing-card[open]')].map(card=>card.dataset.source));
+}
+function renderPreview(items){
+  const root=$('previews'), open=openDrawings(root);
+  root.replaceChildren();
+  if(!items.length)return;
+  root.append(node('h3','逐图纸预览'));
+  for(const item of items){
+    const card=drawingCard(item,item.change_count,open), details=node('details',undefined,'drawing-details');
+    details.append(node('summary','完整路径和扫描详情'));
+    details.append(node('p','源图纸：'+item.source,'hint'));
+    for(const change of item.changes||[]){
+      const line=node('div',undefined,'detail-row');
+      const isXref=change.kind==='XREF';
+      const label=isXref?'图框 '+change.name:({FONT:'字体',TEXT:'文字'}[change.kind]||change.kind)+' '+change.role;
+      const width=change.new_width?' · 宽度 '+change.old_width+' → '+change.new_width:'';
+      let before=isXref?drawingName(change.original):change.original;
+      let after=isXref?drawingName(change.new):change.new;
+      if(isXref && before===after && change.original!==change.new){
+        before=change.original.split(/[\\/]/).slice(-2).join(' / ');
+        after=change.new.split(/[\\/]/).slice(-2).join(' / ');
+      }
+      line.append(node('b',label),node('span','修改前：'+(before||'空')),node('span','修改后：'+(after||'空')+width));
+      card.append(line);
+      if(isXref)details.append(node('p',label+'\n修改前：'+(change.original||'空')+'\n修改后：'+change.new,'output'));
+    }
+    if(item.warnings?.length)card.append(node('p',item.warnings[0],'hint warning'));
+    if(item.styles?.length){
+      details.append(node('p','文字样式：'+item.styles.map(s=>s.name+' ['+s.main+' | '+s.big+'] '+s.main_status).join('；'),'hint'));
+    }
+    for(const x of item.xrefs||[])details.append(node('p',x.name+' · '+x.kind+' · '+x.saved_path,'hint'));
+    for(const warning of (item.warnings||[]).slice(1))details.append(node('p',warning,'hint warning'));
+    for(const risk of item.risks||[])details.append(node('p','出图校核：'+risk,'hint warning'));
+    card.append(details);
+    root.append(card);
+  }
+}
+function renderResults(rows){
+  const root=$('results'), open=openDrawings(root);
+  root.replaceChildren();
+  if(!rows.length)return;
+  root.append(node('h3','逐图纸结果'));
+  for(const row of rows){
+    const card=drawingCard(row,0,open);
+    if(row.output)card.append(node('p','副本：'+drawingName(row.output),'hint'));
+    const details=node('details',undefined,'drawing-details');
+    details.append(node('summary','完整路径和诊断'));
+    details.append(node('p','源图纸：'+row.source,'hint'));
+    if(row.output)details.append(node('p','副本路径：'+row.output,'hint'));
+    if(row.note)details.append(node('div',row.note,'output'));
+    card.append(details);
+    root.append(card);
+  }
+}
 async function poll(){try{let s=await api('/api/status');lastState=s;busy=s.phase==='scanning'||s.phase==='applying';$('status').textContent=s.phase+' · '+s.progress+'/'+s.total; $('bar').style.width=s.total?((s.progress/s.total)*100).toFixed(2)+'%':'0%';$('current').textContent=s.current||s.error||'';$('summary').textContent='已扫描 '+s.scanned+' 张 · 计划修改 '+s.changed+' 项 · XREF '+s.xrefs+' 个 · 不支持对象 '+s.unsupported+' 个 · 警告 '+s.warnings+' 项';$('scanbtn').disabled=busy;previewToken=previewConfig===JSON.stringify(collectConfig())?(s.token||''):'';$('applybtn').disabled=busy||!previewToken||s.changed===0;renderPreview(s.previews||[]);renderCatalog(s.previews||[]);renderResults(s.results||[]);if(busy)setTimeout(poll,1400)}catch(e){$('status').textContent='状态读取失败: '+e.message;setTimeout(poll,2500)}}
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(){try{let r=await fetch('/api/m06-script',{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download='CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
