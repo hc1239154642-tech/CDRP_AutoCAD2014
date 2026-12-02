@@ -440,6 +440,10 @@ function renderPreview(items){
     if(item.styles?.length){
       details.append(node('p','文字样式：'+item.styles.map(s=>s.name+' ['+s.main+' | '+s.big+'] '+s.main_status).join('；'),'hint'));
     }
+    if(item.unsupported?.length){
+      details.append(node('p','只读对象诊断（未修改）：','hint warning'));
+      for(const entry of item.unsupported)details.append(node('p',entry,'hint warning'));
+    }
     for(const x of item.xrefs||[])details.append(node('p',x.name+' · '+x.kind+' · '+x.saved_path,'hint'));
     for(const warning of (item.warnings||[]).slice(1))details.append(node('p',warning,'hint warning'));
     for(const risk of item.risks||[])details.append(node('p','出图校核：'+risk,'hint warning'));
