@@ -86,11 +86,11 @@ else:
 			t.Setenv("CDRP_MOCK_FAULT", test.fault)
 			out, err := applyPlan(ctx, console, filepath.Join(root, "core.lsp"), "", plan)
 			if test.errorText == "" {
-				if err != nil || filepath.Dir(out) != root {
+				if err != nil || out != filepath.Join(root, "host_修复.dwg") {
 					t.Fatalf("out=%s err=%v", out, err)
 				}
 			} else if err == nil || !strings.Contains(err.Error(), test.errorText) ||
-				!strings.Contains(out, "_NEEDS_REVIEW_") {
+				!strings.HasPrefix(filepath.Base(out), "host_待复核") {
 				t.Fatalf("out=%s err=%v", out, err)
 			}
 			if _, statErr := os.Stat(out); statErr != nil {

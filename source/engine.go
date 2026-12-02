@@ -974,25 +974,32 @@ func safeOutputPath(outputRoot, source string) (string, error) {
 	if outputRoot == "" {
 		return "", errors.New("请指定独立输出目录")
 	}
-	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	suffix := sha256.Sum256([]byte(pathKey(source)))
 	bucket := hex.EncodeToString(suffix[:4])
 	folder := filepath.Join(outputRoot, bucket)
 	if e := os.MkdirAll(folder, 0755); e != nil {
 		return "", e
 	}
+	return numberedCopyPath(folder, source, "_修复")
+}
+
+func numberedCopyPath(folder, source, suffix string) (string, error) {
+	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	for n := 1; n < 10000; n++ {
 		extra := ""
 		if n > 1 {
 			extra = fmt.Sprintf("_%04d", n)
 		}
-		p := filepath.Join(folder, stem+"_CDRP_FIXED"+extra+".dwg")
-		if _, e := os.Stat(p); os.IsNotExist(e) {
-			return p, nil
+		path := filepath.Join(folder, stem+suffix+extra+".dwg")
+		if _, err := os.Lstat(path); os.IsNotExist(err) {
+			return path, nil
+		} else if err != nil {
+			return "", err
 		}
 	}
 	return "", errors.New("输出副本编号已耗尽")
 }
+
 func copyFile(src, dst string) error {
 	in, e := os.Open(src)
 	if e != nil {
@@ -1028,18 +1035,7 @@ func requiresSiblingCopy(p Plan) bool {
 	return false
 }
 func siblingOutputPath(src string) (string, error) {
-	stem := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
-	for i := 1; i < 10000; i++ {
-		suffix := ""
-		if i > 1 {
-			suffix = fmt.Sprintf("_%04d", i)
-		}
-		out := filepath.Join(filepath.Dir(src), stem+"_CDRP_FIXED"+suffix+".dwg")
-		if _, e := os.Stat(out); os.IsNotExist(e) {
-			return out, nil
-		}
-	}
-	return "", errors.New("原图同目录修复副本编号已耗尽")
+	return numberedCopyPath(filepath.Dir(src), src, "_修复")
 }
 
 func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (output string, failure error) {
@@ -1065,13 +1061,21 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if e = copyFile(p.Scan.Source, dst); e != nil {
 		return "", e
 	}
-	isok := false
 	defer func() {
-		if !isok {
-			review := strings.TrimSuffix(dst, ".dwg") + "_NEEDS_REVIEW_" + newToken() + ".dwg"
-			if os.Rename(dst, review) == nil {
+		if failure == nil {
+			return
+		}
+		review, err := numberedCopyPath(filepath.Dir(dst), p.Scan.Source, "_待复核")
+		if err == nil {
+			// Exclusive creation prevents overwriting an existing review copy.
+			err = copyFile(dst, review)
+			if err == nil {
 				output = review
+				err = os.Remove(dst)
 			}
+		}
+		if err != nil {
+			failure = fmt.Errorf("%w；移动到待复核副本时出错：%v", failure, err)
 		}
 	}()
 	raw, e := runConsole(ctx, console, dst, "APPLY", core, p.Changes)
@@ -1096,7 +1100,6 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if after != p.Scan.Checksum {
 		return dst, errors.New("处理期间源 DWG 变化，已将副本隔离")
 	}
-	isok = true
 	return dst, nil
 }
 func plotRisks(s Scan, expected string) []string {
@@ -1161,9 +1164,12 @@ func saveSummaryCSV(path string, rows [][]string) error {
 	w.Flush()
 	return w.Error()
 }
+
+var generatedCopySuffix = regexp.MustCompile(`_(修复|待复核)(_[0-9]{4})?\.dwg$`)
+
 func safeDWG(path string) bool {
 	l := strings.ToLower(filepath.Base(path))
-	return strings.HasSuffix(l, ".dwg") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review")
+	return strings.HasSuffix(l, ".dwg") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review") && !generatedCopySuffix.MatchString(l)
 }
 func discoverDWG(folder string, rec bool) ([]string, error) {
 	st, e := os.Stat(folder)

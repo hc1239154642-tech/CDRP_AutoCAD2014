@@ -168,7 +168,7 @@ func TestSiblingOutputPreservesSourceAndDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := siblingOutputPath(src)
-	if err != nil || second == p {
+	if err != nil || filepath.Base(second) != "structure_修复_0002.dwg" {
 		t.Fatalf("collision: %s", second)
 	}
 	b, _ := os.ReadFile(src)
@@ -271,7 +271,9 @@ func TestDiscoverRecursiveAndExcludeCopies(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "sub"), 0700)
 	os.WriteFile(filepath.Join(root, "a.dwg"), []byte("a"), 0600)
 	os.WriteFile(filepath.Join(root, "sub", "b.DWG"), []byte("b"), 0600)
-	os.WriteFile(filepath.Join(root, "a_CDRP_FIXED.dwg"), []byte("x"), 0600)
+	for _, name := range []string{"a_CDRP_FIXED.dwg", "a_修复.dwg", "a_待复核_0002.DWG"} {
+		os.WriteFile(filepath.Join(root, name), []byte("x"), 0600)
+	}
 	a, _ := discoverDWG(root, true)
 	b, _ := discoverDWG(root, false)
 	if len(a) != 2 || len(b) != 1 {
