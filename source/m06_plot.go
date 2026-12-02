@@ -30,21 +30,23 @@ type plotMedia struct {
 }
 
 type nativePlotState struct {
-	device, console string
-	Phase           string      `json:"phase"`
-	Current         string      `json:"current"`
-	Error           string      `json:"error"`
-	Devices         []string    `json:"devices"`
-	Styles          []string    `json:"styles"`
-	Modes           []string    `json:"modes"`
-	Media           []plotMedia `json:"media"`
-	Results         []ResultRow `json:"results"`
+	device, console   string
+	Phase             string      `json:"phase"`
+	Current           string      `json:"current"`
+	Error             string      `json:"error"`
+	Devices           []string    `json:"devices"`
+	Styles            []string    `json:"styles"`
+	Modes             []string    `json:"modes"`
+	StyleModesPending bool        `json:"style_modes_pending,omitempty"`
+	Media             []plotMedia `json:"media"`
+	Results           []ResultRow `json:"results"`
 }
 
 type nativePlotRequest struct {
 	Action, Console, Output, Device, Media, Style, Scale string
 	Files                                                []string
 	styleModes                                           []string
+	styleModesPending                                    bool
 	Scope, Unit                                          string
 	FrameScales                                          map[string]map[int]string
 	ExcludeFrames                                        map[string]map[int]bool
@@ -180,11 +182,8 @@ func (a *AppServer) apiM06Plot(w http.ResponseWriter, r *http.Request) {
 		if req.Action == "catalog" {
 			mode := cachedModes[key]
 			if mode != "ctb" && mode != "stb" {
-				a.mu.Unlock()
-				jsonError(w, 409, "请先统一扫描所选图纸，再读取打印设备："+filepath.Base(path))
-				return
-			}
-			if !slices.Contains(req.styleModes, mode) {
+				req.styleModesPending = true
+			} else if !slices.Contains(req.styleModes, mode) {
 				req.styleModes = append(req.styleModes, mode)
 			}
 		}
@@ -212,7 +211,9 @@ func (a *AppServer) apiM06Plot(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Files = chosen
 	if req.Action == "catalog" {
-		// Query the local driver once. Per-DWG style modes came from the shared scan.
+		// The catalog probe reads the first drawing's style mode directly.
+		// Other selected drawings use the shared scan.
+		req.styleModesPending = req.styleModesPending && len(chosen) > 1
 		req.Files = chosen[:1]
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -285,10 +286,12 @@ func (a *AppServer) runM06(ctx context.Context, req nativePlotRequest, cancel co
 				state.Error = filepath.Base(file) + "：" + err.Error()
 				break
 			}
-			state.Modes = req.styleModes
-			state.Styles = slices.DeleteFunc(state.Styles, func(style string) bool {
-				return len(state.Modes) != 1 || !strings.EqualFold(filepath.Ext(style), "."+state.Modes[0])
-			})
+			if len(state.Devices) == 0 {
+				state.Phase = "failed"
+				state.Error = "AutoCAD 未返回可用的打印设备或 PC3"
+				break
+			}
+			filterPlotStyles(&state, req)
 			continue
 		}
 		row := ResultRow{Source: file, Output: output, Status: "PLOT_FAILED"}
@@ -365,6 +368,17 @@ func validPlotPDF(path string) bool {
 		return false
 	}
 	return bytes.HasSuffix(bytes.TrimSpace(tail), []byte("%%EOF"))
+}
+
+func filterPlotStyles(state *nativePlotState, req nativePlotRequest) {
+	if len(req.styleModes) > 0 {
+		state.Modes = req.styleModes
+	}
+	state.StyleModesPending = req.styleModesPending
+	state.Styles = slices.DeleteFunc(state.Styles, func(style string) bool {
+		return state.StyleModesPending || len(state.Modes) != 1 ||
+			!strings.EqualFold(filepath.Ext(style), "."+state.Modes[0])
+	})
 }
 
 func mergePlotCatalog(state *nativePlotState, raw string, first bool) error {

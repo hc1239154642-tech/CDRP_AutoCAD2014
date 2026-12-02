@@ -4,6 +4,7 @@
 
 #tab-xref .xref-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 #tab-xref .xref-actions button{flex:0 0 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#frameActions[hidden]{display:none}
 #tab-xref .xref-field{display:block;width:100%;min-width:0}
 
 .drawing-card summary{cursor:pointer;overflow-wrap:anywhere}
@@ -19,14 +20,14 @@
 <section class="panel"><h2>① AutoCAD 2014 引擎与文件来源</h2><label>AutoCAD 2014 Core Console（accoreconsole.exe）</label><div class="row"><input id="console" type="text" placeholder="例如 C:\Program Files\Autodesk\AutoCAD 2014\accoreconsole.exe"><button onclick="copyField('console')">复制</button></div>
 <div class="three"><div style="grid-column:span 2"><label>DWG 文件、项目文件夹或桌面 .lnk 快捷方式</label><div class="row"><input id="source" type="text" placeholder="Ctrl+V 粘贴完整路径，支持中文路径"><button onclick="copyField('source')">复制</button></div></div><div><label>导入</label><div class="row"><button onclick="browseFolder()">浏览</button><button class="primary grow" onclick="addPath()">加载路径</button></div></div></div>
 <div class="checkboxes"><label><input type="checkbox" id="recursive" checked>包含子文件夹</label><label><input type="checkbox" id="onlymissing" checked>仅处理缺失 SHX</label></div><div class="hint">可直接将资源管理器中的路径复制粘贴到输入框；Windows 浏览器通常不会提供拖拽文件夹的绝对路径，本版不宣称支持完整文件夹拖入。</div><div class="status" id="filemsg"></div></section>
-<div class="two"><section class="panel"><h2>② DWG 文件清单 <span id="filecount" class="chip">0 张</span></h2><div class="row"><input id="incl" type="text" placeholder="包含关键词，多个用 | 分隔" oninput="changeFileFilter()"><input id="excl" type="text" placeholder="排除关键词，多个用 | 分隔" oninput="changeFileFilter()"></div><div class="row wrap" style="margin:10px 0"><button onclick="selectFiltered(true)">勾选筛选结果</button><button onclick="selectFiltered(false)">取消筛选结果</button><button onclick="invertFiltered()">反选</button><button class="danger" onclick="removeSelected()">移出已勾选</button><button onclick="resetFiles()">清空清单</button></div><div class="scroll"><table class="table"><thead><tr><th>选择</th><th>DWG 文件名</th><th>完整路径（横向滚动）</th></tr></thead><tbody id="filebody"></tbody></table></div><div class="hint">仅“勾选”的图纸参加本次任务。移出任务清单不会删除硬盘文件。</div></section>
+<div class="two"><section class="panel"><h2>② DWG 文件清单 <span id="filecount" class="chip">0 张</span></h2><div class="row"><input id="incl" type="text" placeholder="包含关键词，多个用 | 分隔" oninput="changeFileFilter()"><input id="excl" type="text" placeholder="排除关键词，多个用 | 分隔" oninput="changeFileFilter()"></div><div class="row wrap" style="margin:10px 0"><button onclick="selectFiltered(true)">勾选筛选结果</button><button onclick="selectFiltered(false)">取消筛选结果</button><button onclick="invertFiltered()">反选</button><button class="danger" onclick="removeSelected()">移出已勾选</button><button onclick="resetFiles()">清空清单</button></div><div class="scroll"><table class="table"><thead><tr><th>选择</th><th>DWG 文件名</th><th>完整路径（横向滚动）</th></tr></thead><tbody id="filebody"></tbody></table></div><div class="hint">当前筛选中已勾选的图纸参加任务。按住 Shift 点击复选框可连续勾选或取消。移出清单只影响任务。</div></section>
 <section class="panel"><h2>③ 规则与校核设置</h2><div class="tabs"><button class="tab active" onclick="showTab('text',this)">文字批量替换</button><button class="tab" onclick="showTab('font',this)">缺失字体</button><button class="tab" onclick="showTab('xref',this)">M04 普通图框替换</button><button class="tab" onclick="showTab('plot',this)">M06 打图</button></div>
 <div class="tab-panel active" id="tab-text"><div class="row" style="align-items:start"><div class="grow"><label>查找原文字</label><textarea id="oldtext" rows="4" placeholder="支持回车、多行文本（MTEXT）"></textarea></div><div class="grow"><label>替换为新文字</label><textarea id="newtext" rows="4" placeholder="可拉伸输入框，保留空格和换行"></textarea></div></div><div class="row" style="margin:8px 0"><button class="primary" onclick="addTextRule()">加入规则</button><button onclick="clearTextRules()">清空所有规则</button><span class="muted" id="rulecount">0 条</span></div><div id="rules" class="rules"></div><div class="checkboxes"><label><input type="checkbox" id="model" checked>模型空间</label><label><input type="checkbox" id="paper" checked>图纸空间</label><label><input type="checkbox" id="blocks" checked>块内文字/属性</label></div><div class="row"><label class="nowrap">文字宽度乘法倍率：</label><input type="number" id="width" value="1.0" min="0.01" max="100" step="0.05" style="max-width:120px"><span class="hint">原宽度 × 倍率，不改斜体角度</span></div><p class="hint">单行 TEXT 不强制增加回车；复杂格式 MTEXT、FIELD、表格和天正对象安全跳过。</p></div>
-<div class="tab-panel" id="tab-font"><h3>自动识别缺失字体</h3><p class="hint">先点击下方「只读扫描所选图纸」，这里会自动列出选中 DWG 的 STYLE 缺失字体、涉及图纸与已验证候选。选择候选后直接生成修复计划。可手动编辑高级映射。</p><div class="scroll" style="max-height:300px"><table class="table"><thead><tr><th>类型</th><th>缺失字体</th><th>涉及图纸</th><th>候选字体（以 CAD findfile 为准）</th><th>操作</th></tr></thead><tbody id="fontCatalog"><tr><td colspan="5">尚未扫描</td></tr></tbody></table></div><label>高级映射（每行一条）</label><label style="display:none">每行一条 SHX 映射（仅在目标 SHX 确认存在时才写入）</label><textarea id="fonts" rows="9" spellcheck="false" placeholder="# 示例\nMAIN:hztxt.shx=txt.shx\nBIG:oldbig.shx=gbcbig.shx"></textarea><p class="hint">支持完整旧路径、MAIN/BIG 指定；TTF/TTC 仅检查不写入。发现同名不同路径歧义会提示。</p></div>
+<div class="tab-panel" id="tab-font"><h3>自动识别缺失字体</h3><p class="hint">先点击下方「只读扫描所选图纸」，这里会自动列出选中 DWG 的 STYLE 缺失字体、涉及图纸与已验证候选。选择候选后直接生成修复计划。可手动编辑高级映射。</p><div class="row wrap" id="fontActions"></div><div class="scroll" style="max-height:300px"><table class="table"><thead><tr><th>选择</th><th>类型</th><th>缺失字体</th><th>涉及图纸</th><th>候选字体（以 CAD findfile 为准）</th><th>操作</th></tr></thead><tbody id="fontCatalog"><tr><td colspan="6">尚未扫描</td></tr></tbody></table></div><label>高级映射（每行一条）</label><label style="display:none">每行一条 SHX 映射（仅在目标 SHX 确认存在时才写入）</label><textarea id="fonts" rows="9" spellcheck="false" placeholder="# 示例\nMAIN:hztxt.shx=txt.shx\nBIG:oldbig.shx=gbcbig.shx"></textarea><p class="hint">支持完整旧路径、MAIN/BIG 指定；TTF/TTC 仅检查不写入。发现同名不同路径歧义会提示。</p></div>
 <div class="tab-panel" id="tab-xref">
 <label><input type="checkbox" id="xrefMode">使用 M04 普通图框替换</label>
 <p class="hint">用下方「只读扫描所选图纸」读取外参，再勾选图框参照并选择新图框 B，然后点击下方「确认并生成修复副本」。嵌套和已卸载的外参仅供查看。</p>
-<input class="xref-field" id="xrefSearch" type="text" aria-label="筛选外参" placeholder="按图纸路径、参照名或图框路径筛选"><div class="xref-actions"><button onclick="chooseXrefs(true)">勾选筛选的直接外参</button><button onclick="chooseXrefs(null)">反选筛选结果</button><button onclick="chooseXrefs(false)">取消筛选勾选</button><button onclick="clearXrefs()">清空外参选择</button></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
+<input class="xref-field" id="xrefSearch" type="text" aria-label="筛选外参" placeholder="按图纸路径、参照名或图框路径筛选"><div class="xref-actions" id="xrefActions"></div><div id="xrefSelectionCount" class="hint" aria-live="polite"></div>
 <div class="scroll" style="max-height:300px;margin-top:8px"><table class="table"><thead><tr><th>选择</th><th>DWG 文件</th><th>参照名</th><th>Saved Path</th><th>路径类型</th><th>参照类型</th><th>加载状态</th><th>Found At</th></tr></thead><tbody id="xrefCatalog"><tr><td colspan="8">尚未扫描</td></tr></tbody></table></div>
 <label for="expected">新图框 B 候选（每行一个 DWG 路径）</label><textarea class="xref-field" id="expected" rows="3" placeholder="可添加 A2、A2+3/4 等不同规格的图框"></textarea><div class="xref-actions"><button onclick="browseFrame()">添加图框 DWG</button></div>
 <p class="hint">每个外参按尺寸匹配一个候选。没有唯一匹配时保留原路径。</p>
@@ -47,13 +48,13 @@
   <label for="quickPlotFilter">筛选打印图纸</label>
   <input id="quickPlotFilter" type="text" placeholder="按文件名或路径筛选">
   <div class="row wrap" style="margin:8px 0">
-    <button type="button" onclick="selectQuickPlotMatches(true)">勾选筛选结果</button>
-    <button type="button" onclick="selectQuickPlotMatches(false)">取消筛选勾选</button>
+    <div class="row wrap" id="quickPlotActions"></div>
     <span class="hint" id="quickPlotCount" aria-live="polite"></span>
   </div>
   <div class="scroll" style="max-height:180px"><div id="quickPlotFiles"></div></div>
   <div class="row wrap" style="margin-top:10px">
     <button id="readPlotDevices" type="button" onclick="readPlotCatalog(document.getElementById('quickPlotDevice').value)">读取本机打印设备和样式</button>
+    <span id="plotCatalogStatus" class="hint" role="status"></span>
     <span class="hint" id="plotStyleMode"></span>
   </div>
   <div class="two">
@@ -101,6 +102,7 @@
   <div id="nativePlotResults"></div>
   <h3>模型空间图框识别</h3>
   <p class="hint">统一扫描会识别轴向矩形，以及块或外参中的矩形轮廓。可在逐框 PDF 模式下，为单个图框覆盖统一比例。PNG 使用驱动可用的像素规格自动缩放。</p>
+  <div class="row wrap" id="frameActions"></div>
   <div id="modelFrameResults"></div>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
   <button onclick="downloadM06(true)">下载批量打印与智能截屏插件</button>
@@ -108,7 +110,7 @@
   <p class="hint warning">高级插件使用附件的原生 PDF 组件及 PowerShell 辅助工具，请用测试图纸和独立输出目录试用。AutoCAD 2014 请选择布局 PDF 插件。</p>
 </div></section></div>
 <section class="panel"><h2>④ 扫描、预览与执行</h2><div class="row wrap"><button class="primary" id="scanbtn" onclick="prepare()">只读扫描所选图纸</button><button id="replanBtn" onclick="replan()">生成文字／字体替换预览</button><button id="applybtn" onclick="applyCopies()" disabled>② 确认并生成修复副本</button><button onclick="cancelJob()">取消当前任务</button><span id="status" class="status muted"></span></div><label>输出目录（M04 仅用于 CSV 报告，留空使用本机日志目录）</label><input id="outdir" type="text" placeholder="D:\CDRP_OUTPUT"><div class="progress" style="margin-top:11px"><div id="bar"></div></div><div class="status" id="current" style="margin:9px 0"></div><div class="hint">本机任务日志目录：<span id="logPath"></span> <button onclick="copyLogDir()">复制日志路径</button></div><div id="summary" class="hint"></div><div id="previews"></div><div id="results"></div></section><footer>CDRP 2014 v0.1.5 TEST · 本地 127.0.0.1 会话 · 数据不上传网络 · 扫描通过 ≠ 实机打印通过</footer></main>
-<div class="modal-cover" id="foldermodal"><div class="modal"><h2>浏览 DWG、文件夹或桌面快捷方式</h2><div class="row"><button onclick="dirUp()">↑ 上一级</button><input id="dirpath" type="text" placeholder="文件夹路径，支持粘贴"><button onclick="loadDir(document.getElementById('dirpath').value)">转到</button></div><div id="dirlist" class="dirlist"></div><div class="row"><button class="primary grow" id="useDir" onclick="useDir()">使用当前文件夹</button><button onclick="document.getElementById('foldermodal').style.display='none'">取消</button></div></div></div>
+<div class="modal-cover" id="foldermodal"><div class="modal"><h2>浏览 DWG、文件夹或桌面快捷方式</h2><div class="row"><button onclick="dirUp()">↑ 上一级</button><input id="dirpath" type="text" placeholder="文件夹路径，支持粘贴"><button onclick="loadDir(document.getElementById('dirpath').value)">转到</button></div><div class="row wrap" id="frameBrowseActions"></div><div id="dirlist" class="dirlist"></div><div class="row"><button class="primary grow" id="addPickedFrames" onclick="addPickedFrames()">添加已勾选的图框</button><button class="primary grow" id="useDir" onclick="useDir()">使用当前文件夹</button><button onclick="document.getElementById('foldermodal').style.display='none'">取消</button></div></div></div>
 <script>
 const KEY='__SESSION_KEY__';let files=[], selected=new Set(), rules=[], previewConfig=null, previewToken='', lastState={}, currentDir='', busy=false, scanConsole='', browseTarget='source', xrefChecked=new Set(), logDir='';
 const $=id=>document.getElementById(id);const node=(tag,txt,cl)=>{let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cl)e.className=cl;return e};
@@ -123,8 +125,9 @@ async function fetchFiles(){
   selected=new Set(r.files.filter(path=>!previous.has(path)||selected.has(path)));
   files=r.files;
   lastState.scan_token='';lastState.results=[];framePreviewKey='';xrefChecked.clear();
+  plotDismissed.source.clear();plotDismissed.verified.clear();
   invalidatePreview();
-  drawFiles();renderQuickPlot();
+  drawFiles();renderCatalog(lastState.previews||[]);renderQuickPlot();
 }
 function words(v){return v.trim().toLowerCase().split('|').map(s=>s.trim()).filter(Boolean)}
 function filtered(){
@@ -144,16 +147,54 @@ function updateFileCount(visible=filtered()){
 function changeFileFilter(){
   invalidatePreview();drawFiles();renderCatalog(lastState.previews||[]);renderQuickPlot();
 }
+const candidateAnchors=new Map(), candidateBindings=new WeakMap();
+function markCandidate(set,key,checked){
+  if(checked)set.add(key);
+  else set.delete(key);
+}
+function bindCandidate(box,group,key,checked,setChecked,refresh){
+  box.type='checkbox';box.checked=checked;box.dataset.candidate=group;
+  candidateBindings.set(box,{key,setChecked});
+  box.onclick=event=>{
+    const anchor=candidateAnchors.get(group);
+    const rows=[...document.querySelectorAll('input[data-candidate="'+group+'"]')]
+      .filter(item=>!item.disabled&&item.getClientRects().length);
+    const start=rows.findIndex(item=>candidateBindings.get(item).key===anchor);
+    const end=rows.indexOf(box);
+    const range=event.shiftKey&&start>=0&&end>=0
+      ?rows.slice(Math.min(start,end),Math.max(start,end)+1):[box];
+    for(const item of range){
+      item.checked=box.checked;
+      candidateBindings.get(item).setChecked(box.checked);
+    }
+    if(!event.shiftKey||start<0)candidateAnchors.set(group,key);
+    refresh();
+  };
+}
+function candidateToolbar(id,change,remove,clear){
+  const labels=['勾选筛选结果','取消筛选结果','反选','移出已勾选','清空清单'];
+  for(const [index,action] of [()=>change(true),()=>change(false),()=>change(null),remove,clear].entries()){
+    const button=node('button',labels[index],index===3?'danger':undefined);
+    button.type='button';button.onclick=action;$(id).append(button);
+  }
+}
+function changeCandidates(keys,selected,dismissed,action){
+  for(const key of keys){
+    if(action==='clear'||(action==='remove'&&selected.has(key))){
+      dismissed.add(key);selected.delete(key);
+    }else if(action!=='remove'){
+      markCandidate(selected,key,action??!selected.has(key));
+    }
+  }
+}
 function drawFiles(){
   const visible=filtered(), body=$('filebody'), frag=document.createDocumentFragment();
   updateFileCount(visible);body.replaceChildren();
   for(const path of visible.slice(0,5000)){
     const tr=node('tr'),pick=node('td'),box=node('input'),cell=node('td',path,'path');
-    box.type='checkbox';box.checked=selected.has(path);
-    box.onchange=()=>{
-      box.checked?selected.add(path):selected.delete(path);
+    bindCandidate(box,'drawings',path,selected.has(path),checked=>markCandidate(selected,path,checked),()=>{
       invalidatePreview();updateFileCount();renderCatalog(lastState.previews||[]);
-    };
+    });
     pick.append(box);cell.title=path;
     tr.append(pick,node('td',drawingName(path)),cell);frag.append(tr);
   }
@@ -216,6 +257,8 @@ async function prepare(){
     await api('/api/prepare',config);
     previewToken='';previewConfig=null;lastState.scan_token='';
     scanConsole=config.console;xrefChecked.clear();framePreviewKey='';
+    xrefDismissed.clear();fontDismissed.clear();fontChecked.clear();frameDismissed.clear();
+    plotDismissed.verified.clear();
     for(const path of Object.keys(frameScaleOverrides))delete frameScaleOverrides[path];
     for(const path of Object.keys(excludedFrames))delete excludedFrames[path];
     $('status').textContent='只读扫描正在执行…';
@@ -258,31 +301,94 @@ const xrefStatus={Resolved:'已加载',Unloaded:'已卸载',Unresolved:'未解�
 function updateXrefCount(){
   $('xrefSelectionCount').textContent='已选 '+collectConfig().options.xref_choices.length+' 个直接外参';
 }
-function clearXrefs(){
-  xrefChecked.clear(); invalidatePreview(); renderCatalog(lastState.previews||[]);
+const xrefDismissed=new Set(), fontChecked=new Set(), fontDismissed=new Set(), fontDrafts=new Map();
+let visibleFontKeys=[];
+function clearXrefs(){chooseXrefs('clear')}
+function chooseXrefs(action){
+  const scope=new Set(activeDrawings()), keys=[];
+  for(const p of lastState.previews||[]){
+    if(!scope.has(p.source))continue;
+    for(const x of p.xrefs||[]){
+      const key=xrefKey(p.source,x);
+      if(xrefDismissed.has(key))continue;
+      if(action==='clear'||(canChooseXref(x)&&matchesXrefFilter(p.source,x)))keys.push(key);
+    }
+  }
+  changeCandidates(keys,xrefChecked,xrefDismissed,action);
+  invalidatePreview();renderCatalog(lastState.previews||[]);
+}
+function chooseFonts(action){
+  changeCandidates(visibleFontKeys,fontChecked,fontDismissed,action);
+  renderCatalog(lastState.previews||[]);
+}
+function applyCheckedFonts(){
+  const mappings=[];
+  for(const key of visibleFontKeys){
+    if(!fontChecked.has(key))continue;
+    const [role,source]=JSON.parse(key), draft=fontDrafts.get(key);
+    const target=(draft?.manual.trim()||draft?.choice||'');
+    if(!target){say('请选择 '+source+' 的替代 SHX',true);return;}
+    mappings.push([role,source,target]);
+  }
+  if(!mappings.length){say('请先勾选要设置的缺失字体',true);return;}
+  for(const [role,source,target] of mappings)setMappedFont(role,source,target);
+  say('已设置 '+mappings.length+' 项字体映射');
 }
 async function copySavedPath(path){
   try{await navigator.clipboard.writeText(path);say('Saved Path 已复制')}
   catch(e){say('复制失败，请手动复制该路径',true)}
 }
-function chooseXrefs(on){const scope=new Set(activeDrawings());for(const p of (lastState.previews||[])){if(!scope.has(p.source))continue;for(const x of (p.xrefs||[])){if(!canChooseXref(x)||!matchesXrefFilter(p.source,x))continue;let key=xrefKey(p.source,x);(on??!xrefChecked.has(key))?xrefChecked.add(key):xrefChecked.delete(key)}}invalidatePreview();renderCatalog(lastState.previews||[])}
 function setMappedFont(role,source,target){target=target.trim();if(!target){alert('请选择或输入要替代的 SHX 字体');return}let key=role+':'+source+'=';let lines=$('fonts').value.split('\n').filter(v=>v.trim()&&!v.startsWith(key));lines.push(key+target);$('fonts').value=lines.join('\n');invalidatePreview();say('已设置 '+source+' → '+target+'；重新生成预览后才执行')}
 function renderCatalog(items){
   const scope=new Set(activeDrawings());
   const fontBody=$('fontCatalog'),xrefBody=$('xrefCatalog');fontBody.replaceChildren();xrefBody.replaceChildren();
   let missing=new Map(),candidates=new Map();
   for(const p of items){if(!scope.has(p.source))continue;for(const a of p.candidates||[])candidates.set(a.name,a.resolved);for(const st of p.styles||[]){for(const [role,origin,status] of [['MAIN',st.main,st.main_status],['BIG',st.big,st.big_status]]){if(!origin||status!=='MISSING_SHX')continue;const k=JSON.stringify([role,origin]);if(!missing.has(k))missing.set(k,{role,origin,drawings:new Set()});missing.get(k).drawings.add(p.source)}}}
-  if(!missing.size){let tr=node('tr');let c=node('td',items.length?'未发现缺失 SHX（或图纸未成功扫描）':'尚未扫描');c.colSpan=5;tr.append(c);fontBody.append(tr)}
-  for(const m of missing.values()){
-    let tr=node('tr');tr.append(node('td',m.role),node('td',m.origin),node('td',m.drawings.size+' 张'));
+  visibleFontKeys=[...missing.keys()].filter(key=>!fontDismissed.has(key));
+  if(!visibleFontKeys.length){let tr=node('tr');let c=node('td',items.length?'未发现缺失 SHX（或图纸未成功扫描）':'尚未扫描');c.colSpan=6;tr.append(c);fontBody.append(tr)}
+  for(const key of visibleFontKeys){
+    const m=missing.get(key), tr=node('tr'), pick=node('td'), box=node('input');
+    bindCandidate(box,'fonts',key,fontChecked.has(key),checked=>markCandidate(fontChecked,key,checked),()=>{});
+    pick.append(box);tr.append(pick,node('td',m.role),node('td',m.origin),node('td',m.drawings.size+' 张'));
     let t=node('td'),sel=node('select');sel.style.minWidth='170px';let empty=node('option','-- 选择实际可用字体 --');empty.value='';sel.append(empty);for(let [name,resolved] of candidates){let o=node('option',name+'（'+resolved+'）');o.value=name;sel.append(o)}
     let manual=node('input');manual.type='text';manual.placeholder='也可手输 SHX 路径';manual.style.marginTop='5px';t.append(sel,manual);tr.append(t);
+    const draft=fontDrafts.get(key)||{choice:'',manual:''};
+    sel.value=draft.choice;manual.value=draft.manual;
+    const saveDraft=()=>fontDrafts.set(key,{choice:sel.value,manual:manual.value});
+    sel.onchange=saveDraft;manual.oninput=saveDraft;
     let action=node('td'),btn=node('button','设为替代');btn.onclick=()=>setMappedFont(m.role,m.origin,manual.value||sel.value);action.append(btn);tr.append(action);fontBody.append(tr);
   }
   let count=0;
-  for(const p of items){if(!scope.has(p.source))continue;for(const x of (p.xrefs||[])){if(!matchesXrefFilter(p.source,x))continue;count++;let tr=node('tr'),col=node('td'),cb=node('input');cb.type='checkbox';cb.disabled=!canChooseXref(x);let k=xrefKey(p.source,x);cb.checked=xrefChecked.has(k);cb.onchange=()=>{cb.checked?xrefChecked.add(k):xrefChecked.delete(k);invalidatePreview();updateXrefCount()};col.append(cb);tr.append(col);tr.append(node('td',p.source));tr.append(node('td',x.name));let path=node('td',x.saved_path);path.title=x.saved_path;if(x.saved_path){const copy=node('button','复制');copy.onclick=()=>copySavedPath(x.saved_path);path.append(' ',copy)};tr.append(path,node('td',x.path_type),node('td',x.kind==='DIRECT'?'直接':'嵌套'),node('td',xrefStatus[x.status]||x.status||'请开启 M04 后扫描'),node('td',x.found_at||'—'));xrefBody.append(tr)}}
+  for(const p of items){if(!scope.has(p.source))continue;for(const x of (p.xrefs||[])){if(xrefDismissed.has(xrefKey(p.source,x))||!matchesXrefFilter(p.source,x))continue;count++;let tr=node('tr'),col=node('td'),cb=node('input');cb.type='checkbox';cb.disabled=!canChooseXref(x);let k=xrefKey(p.source,x);bindCandidate(cb,'xrefs',k,xrefChecked.has(k),checked=>markCandidate(xrefChecked,k,checked),()=>{invalidatePreview();updateXrefCount()});col.append(cb);tr.append(col);tr.append(node('td',p.source));tr.append(node('td',x.name));let path=node('td',x.saved_path);path.title=x.saved_path;if(x.saved_path){const copy=node('button','复制');copy.onclick=()=>copySavedPath(x.saved_path);path.append(' ',copy)};tr.append(path,node('td',x.path_type),node('td',x.kind==='DIRECT'?'直接':'嵌套'),node('td',xrefStatus[x.status]||x.status||'请开启 M04 后扫描'),node('td',x.found_at||'—'));xrefBody.append(tr)}}
   updateXrefCount();updateActions();
-  if(!count){let tr=node('tr'),c=node('td',items.length?'没有匹配外参（或扫描未成功）':'尚未扫描');c.colSpan=8;tr.append(c);xrefBody.append(tr)}
+  const failures=items.filter(item=>scope.has(item.source)&&item.status==='SCAN_FAILED');
+  if(failures.length&&count){
+    $('xrefSelectionCount').append(' · '+failures.length+' 张扫描失败，详见逐图纸结果');
+  }
+  if(!count){
+    const scoped=items.filter(item=>scope.has(item.source));
+    const failed=scoped.filter(item=>item.status==='SCAN_FAILED');
+    const successful=scoped.filter(item=>!['SCAN_FAILED','PLAN_FAILED'].includes(item.status));
+    let message='尚未扫描当前勾选的图纸';
+    if(!scope.size)message='请先在 DWG 文件清单中勾选图纸';
+    else if(lastState.phase==='scanning')message='正在扫描所选图纸，外参将随扫描结果更新';
+    else if(!scoped.length&&lastState.phase==='failed')message=lastState.error||'扫描任务失败，请查看任务日志';
+    else if(!successful.length&&failed.length)message='当前勾选的图纸扫描失败 '+failed.length+' 张';
+    else if(scoped.some(item=>item.status==='PLAN_FAILED')&&!successful.length)message='处理扫描结果失败，详见逐图纸结果';
+    else if(successful.length)message=successful.some(item=>item.xrefs?.length)
+      ?'当前筛选或清单中没有外参':'已扫描的图纸没有外参';
+    if(failed.length&&lastState.phase!=='scanning'){
+      const details=node('details');
+      details.append(node('summary','查看 '+failed.length+' 张扫描失败图纸'));
+      for(const item of failed){
+        details.append(node('div',drawingName(item.source)+'：'+(item.warnings?.[0]||'请查看任务日志'),'path'));
+      }
+      const tr=node('tr'),cell=node('td',message);cell.colSpan=8;
+      cell.append(details);tr.append(cell);xrefBody.append(tr);
+    }else{
+      const tr=node('tr'),cell=node('td',message);cell.colSpan=8;tr.append(cell);xrefBody.append(tr);
+    }
+  }
 }
 const drawingStatuses={
   PLANNED:'待修改',NO_CHANGE:'无需修改',SCAN_FAILED:'扫描失败',PLAN_FAILED:'预览失败',
@@ -360,11 +466,12 @@ function renderResults(rows){
 }
 async function poll(){try{let s=await api('/api/status');lastState=s;busy=s.phase==='scanning'||s.phase==='applying';$('status').textContent=s.phase+' · '+s.progress+'/'+s.total; $('bar').style.width=s.total?((s.progress/s.total)*100).toFixed(2)+'%':'0%';$('current').textContent=s.current||s.error||'';$('summary').textContent='已扫描 '+s.scanned+' 张 · 计划修改 '+s.changed+' 项 · XREF '+s.xrefs+' 个 · 不支持对象 '+s.unsupported+' 个 · 警告 '+s.warnings+' 项';previewToken=previewConfig===JSON.stringify(collectConfig())?(s.token||''):'';updateActions();renderPreview(s.previews||[]);renderCatalog(s.previews||[]);renderResults(s.results||[]);renderQuickPlot();if(busy)setTimeout(poll,1400)}catch(e){$('status').textContent='状态读取失败: '+e.message;setTimeout(poll,2500)}}
 const quickPlotSelected={source:new Set(),verified:new Set()};
+const plotDismissed={source:new Set(),verified:new Set()};
 function quickPlotDrawings(){
-  if($('quickPlotSource').value==='source')return filtered();
+  if($('quickPlotSource').value==='source')return filtered().filter(path=>!plotDismissed.source.has(path));
   return [...new Set((lastState.results||[])
     .filter(row=>row.status==='XREF_LOAD_VERIFIED' && row.output)
-    .map(row=>row.output))];
+    .map(row=>row.output))].filter(path=>!plotDismissed.verified.has(path));
 }
 function quickPlotMatches(){
   const terms=words($('quickPlotFilter').value);
@@ -391,8 +498,24 @@ function updateQuickPlot(){
   $('quickPlotPaper').disabled=busy;
   $('quickPlotStyle').disabled=busy;
 }
+function setFrameChecked(path,index,checked){
+  excludedFrames[path]??=Object.create(null);
+  if(checked)delete excludedFrames[path][index];
+  else excludedFrames[path][index]=true;
+}
+function chooseFrames(action){
+  for(const key of currentFrameKeys){
+    const [path,index]=JSON.parse(key), checked=!excludedFrames[path]?.[index];
+    if(action==='clear'||(action==='remove'&&checked)){
+      frameDismissed.add(key);setFrameChecked(path,index,false);
+    }else if(action!=='remove')setFrameChecked(path,index,action??!checked);
+  }
+  renderModelFrames();updateQuickPlot();
+}
 function renderModelFrames(){
   const root=$('modelFrameResults');
+  currentFrameKeys=[];
+  $('frameActions').hidden=$('nativePlotScope').value==='layout';
   const open=openDrawings(root);
   root.replaceChildren();
   const inspected=new Map((lastState.previews||[]).filter(item=>item.status!=='SCAN_FAILED').map(item=>[item.source,item]));
@@ -409,6 +532,9 @@ function renderModelFrames(){
     if(item?.frame_error)card.append(node('p','识别未完整：'+item.frame_error,'hint warning'));
     if(item&&!frames.length)card.append(node('p','未找到可用的轴向矩形轮廓。','hint'));
     for(const [index,frame] of frames.entries()){
+      const key=JSON.stringify([path,index+1]);
+      if(frameDismissed.has(key)&&$('nativePlotScope').value!=='layout')continue;
+      currentFrameKeys.push(key);
       const kind={POLYLINE:'闭合多段线',BLOCK:'图框块',XREF:'外参'}[frame.kind];
       const round=n=>String(Number(n.toFixed(3)));
       const width=round(frame.max_x-frame.min_x),height=round(frame.max_y-frame.min_y);
@@ -416,13 +542,8 @@ function renderModelFrames(){
         frame.paper||'图幅待确认','左下角 '+round(frame.min_x)+', '+round(frame.min_y)].filter(Boolean).join(' · '),'hint'));
       if($('nativePlotScope').value!=='layout'){
         const include=node('input'),label=node('label','输出此图框');
-        include.type='checkbox';include.checked=!excludedFrames[path]?.[index+1];
-        include.onchange=()=>{
-          excludedFrames[path]??=Object.create(null);
-          if(include.checked)delete excludedFrames[path][index+1];
-          else excludedFrames[path][index+1]=true;
-          updateQuickPlot();
-        };
+        bindCandidate(include,'frames',key,!excludedFrames[path]?.[index+1],
+          checked=>setFrameChecked(path,index+1,checked),updateQuickPlot);
         label.prepend(include);card.append(label);
       }
       if($('nativePlotScope').value==='model-pdf'){
@@ -453,8 +574,8 @@ function renderQuickPlot(){
     const label=node('label',undefined,'row');
     label.title=path;
     const box=node('input');
-    box.type='checkbox';box.checked=chosen.has(path);
-    box.onchange=()=>{box.checked?chosen.add(path):chosen.delete(path);updateQuickPlot();renderModelFrames()};
+    bindCandidate(box,'plot-'+$('quickPlotSource').value,path,chosen.has(path),
+      checked=>markCandidate(chosen,path,checked),()=>{updateQuickPlot();renderModelFrames()});
     label.append(box,node('span',drawingName(path),'path'));
     const info=drawingInfo.get(path);
     if(info?.plot_style_mode)label.append(node('span',(info.plot_layouts?.length||0)+' 个布局 · '+info.plot_style_mode.toUpperCase(),'hint'));
@@ -464,9 +585,9 @@ function renderQuickPlot(){
   if(visible.length>500)list.append(node('p','显示前 500 张；批量勾选适用于全部筛选结果。','hint'));
   updateQuickPlot();renderModelFrames();
 }
-function selectQuickPlotMatches(on){
-  const chosen=quickPlotSelected[$('quickPlotSource').value];
-  for(const path of quickPlotMatches())on?chosen.add(path):chosen.delete(path);
+function selectQuickPlotMatches(action){
+  const source=$('quickPlotSource').value;
+  changeCandidates(action==='clear'?quickPlotDrawings():quickPlotMatches(),quickPlotSelected[source],plotDismissed[source],action);
   renderQuickPlot();
 }
 const frameBaseSizes={A0:[1189,841],A1:[841,594],A2:[594,420],A3:[420,297]};
@@ -507,6 +628,8 @@ async function downloadFrame(){
 }
 let plotCatalogKey='',plotMedia=[],framePreviewKey='',framePreviewReady=false;
 const frameScaleOverrides=Object.create(null), excludedFrames=Object.create(null);
+const frameDismissed=new Set();
+let currentFrameKeys=[];
 function plotSelectionKey(){
   return JSON.stringify([$('console').value,quickPlotPaths()]);
 }
@@ -534,9 +657,14 @@ async function readPlotCatalog(device=''){
   const same=value=>value;
   plotOptions('quickPlotDevice','请选择打印设备',state.devices,same,same);
   plotOptions('quickPlotStyle','沿用各布局',state.styles,same,same);
-  $('plotStyleMode').textContent='图纸样式：'+(state.modes||[]).map(mode=>mode.toUpperCase()).join(' / ');
+  const modes=(state.modes||[]).map(mode=>mode.toUpperCase());
+  $('plotStyleMode').textContent=state.style_modes_pending
+    ?'有图纸的样式类型待确认；扫描所选图纸后可重新读取样式，当前可沿用各布局。'
+    : modes.length>1?'所选图纸混用 CTB 和 STB，沿用各布局。'
+      : modes.length?'图纸样式：'+modes[0]:'未读到图纸样式类型，沿用各布局。';
+  $('plotCatalogStatus').textContent=state.devices.length+' 台设备'+(device?' · '+(state.media||[]).length+' 种纸张':' · 选择设备后读取纸张');
   plotMedia=state.media||[];
-  plotOptions('quickPlotPaper','请选择纸张',plotMedia,item=>item.name,
+  plotOptions('quickPlotPaper',device?'请选择纸张':'请先选择设备',plotMedia,item=>item.name,
     item=>item.label+(item.width&&item.height?' · '+item.width+' × '+item.height+(item.pixels?' px':' mm'):''));
   plotCatalogKey=selection;
   showDeviceMedia();
@@ -601,7 +729,8 @@ async function startNativePlot(){
 }
 async function runNativePlot(request){
   if(busy||!quickPlotPaths().length)return;
-  const status=$('quickPlotStatus');
+  const status=$(request.Action==='catalog'?'plotCatalogStatus':'quickPlotStatus');
+  status.textContent=request.Action==='catalog'?'正在读取 AutoCAD 打印设备…':'正在启动 AutoCAD 2014…';
   busy=true;updateActions();
   try{
     await api('/api/m06-plot',{...request,Console:$('console').value,Files:quickPlotPaths()});
@@ -609,7 +738,7 @@ async function runNativePlot(request){
       const state=await api('/api/m06-plot');
       status.textContent=state.current||'正在运行 AutoCAD 2014…';
       if(state.phase==='failed')throw Error(state.error);
-      if(state.phase==='canceled'){status.textContent='已取消。';return state}
+      if(state.phase==='canceled'){status.textContent='已取消。';return}
       if(state.phase==='done'){status.textContent=request.Action==='catalog'?'设备读取完成。':'批量出图完成，请查看逐图纸结果。';return state}
       await new Promise(resolve=>setTimeout(resolve,700));
     }
@@ -619,34 +748,70 @@ async function runNativePlot(request){
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function closeApp(){if(!confirm('关闭 CDRP 程序？'))return;try{await api('/api/exit',{});document.body.replaceChildren(node('h2','CDRP 已关闭，可以关闭此浏览器标签。'))}catch(e){alert(e.message)}}
-async function browseFolder(){browseTarget='source';$('useDir').hidden=false;$('foldermodal').style.display='flex';await loadDir($('source').value||'')}
-async function browseFrame(){browseTarget='expected';$('useDir').hidden=true;$('foldermodal').style.display='flex';await loadDir(currentDir||'')}
+const pickedFrames=new Set(), browserDismissed=new Set();
+let browseFrameKeys=[];
+function updateFrameBrowser(){
+  const frame=browseTarget==='expected';
+  $('frameBrowseActions').style.display=frame?'':'none';
+  $('addPickedFrames').hidden=!frame;
+  $('addPickedFrames').disabled=pickedFrames.size===0;
+  $('addPickedFrames').textContent='添加已勾选的图框（'+pickedFrames.size+'）';
+  $('useDir').hidden=frame;
+}
+function addPickedFrames(){
+  const target=$('expected'), candidates=target.value.split('\n').map(line=>line.trim()).filter(Boolean);
+  const existing=new Set(candidates.map(path=>path.toLowerCase()));
+  for(const path of pickedFrames){
+    if(!existing.has(path.toLowerCase())){
+      candidates.push(path);
+      existing.add(path.toLowerCase());
+    }
+  }
+  target.value=candidates.join('\n');
+  $('foldermodal').style.display='none';invalidatePreview();
+}
+function chooseBrowserFrames(action){
+  changeCandidates(browseFrameKeys,pickedFrames,browserDismissed,action);
+  for(const label of $('dirlist').querySelectorAll('label[data-path]')){
+    const key=label.dataset.path;
+    label.hidden=browserDismissed.has(key);
+    label.style.display=label.hidden?'none':'';
+    label.querySelector('input').checked=pickedFrames.has(key);
+  }
+  browseFrameKeys=browseFrameKeys.filter(path=>!browserDismissed.has(path));
+  updateFrameBrowser();
+}
+async function browseFolder(){browseTarget='source';updateFrameBrowser();$('foldermodal').style.display='flex';await loadDir($('source').value||'')}
+async function browseFrame(){browseTarget='expected';pickedFrames.clear();browserDismissed.clear();candidateAnchors.delete('frame-browser');updateFrameBrowser();$('foldermodal').style.display='flex';await loadDir(currentDir||'')}
 async function loadDir(path){
   try{
-    const frame=browseTarget==='expected';
+    const target=browseTarget, frame=target==='expected';
     const d=await api('/api/dirs?path='+encodeURIComponent(path)+'&drawings=1');
+    if(target!==browseTarget)return;
     currentDir=d.path; $('dirpath').value=currentDir;
     const root=$('dirlist'); root.replaceChildren();
     for(const folder of d.folders){
       const entry=node('button','📁 '+folder,'direntry');
       entry.onclick=()=>loadDir(joinWin(currentDir,folder)); root.appendChild(entry);
     }
-    for(const name of (frame?d.drawings:[...d.drawings,...d.shortcuts])){
-      const entry=node('button',name,'direntry');
-      entry.onclick=()=>{
-        const target=$(browseTarget), path=joinWin(currentDir,name);
-        if(frame){
-          const candidates=target.value.split('\n').map(line=>line.trim()).filter(Boolean);
-          if(!candidates.some(value=>value.toLowerCase()===path.toLowerCase()))candidates.push(path);
-          target.value=candidates.join('\n');
-        }else{
-          target.value=path;
-        }
-        $('foldermodal').style.display='none';invalidatePreview();
-      };
-      root.appendChild(entry);
+    if(frame){
+      browseFrameKeys=d.drawings.map(name=>joinWin(currentDir,name)).filter(key=>!browserDismissed.has(key));
+      for(const key of browseFrameKeys){
+        const label=node('label',undefined,'direntry'), box=node('input');
+        label.dataset.path=key;
+        bindCandidate(box,'frame-browser',key,pickedFrames.has(key),checked=>markCandidate(pickedFrames,key,checked),updateFrameBrowser);
+        label.append(box,' '+drawingName(key));root.append(label);
+      }
+    }else{
+      for(const name of [...d.drawings,...d.shortcuts]){
+        const entry=node('button',name,'direntry');
+        entry.onclick=()=>{
+          $('source').value=joinWin(currentDir,name);
+          $('foldermodal').style.display='none';invalidatePreview();
+        };
+        root.append(entry);
+      }
     }
-    window.__dirParent=d.parent;
   }catch(e){$('dirlist').textContent='无法打开目录：'+e.message}
 }
 function joinWin(a,b){return a.replace(/[\\\/]$/,'')+'\\'+b}
@@ -676,5 +841,11 @@ for(const id of ['frameBase','frameExtension','frameDeviceWidth','frameDeviceHei
   $(id).addEventListener('input',updateFrameDimensions);
 }
 updateFrameDimensions();
+candidateToolbar('xrefActions',chooseXrefs,()=>chooseXrefs('remove'),clearXrefs);
+candidateToolbar('fontActions',chooseFonts,()=>chooseFonts('remove'),()=>chooseFonts('clear'));
+const applyFonts=node('button','应用勾选的映射');applyFonts.onclick=applyCheckedFonts;$('fontActions').append(applyFonts);
+candidateToolbar('quickPlotActions',selectQuickPlotMatches,()=>selectQuickPlotMatches('remove'),()=>selectQuickPlotMatches('clear'));
+candidateToolbar('frameActions',chooseFrames,()=>chooseFrames('remove'),()=>chooseFrames('clear'));
+candidateToolbar('frameBrowseActions',chooseBrowserFrames,()=>chooseBrowserFrames('remove'),()=>chooseBrowserFrames('clear'));
 renderRules();updateActions();setup();
 </script></body></html>

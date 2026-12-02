@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -710,6 +711,33 @@ func TestM06CatalogUsesCommonStylesAndDeviceDimensions(t *testing.T) {
 	}
 	if len(state.Devices) != 1 || len(state.Media) != 1 || len(state.Styles) != 0 || len(state.Modes) != 2 {
 		t.Fatalf("unexpected mixed style catalog: %+v", state)
+	}
+}
+
+func TestM06CatalogKeepsMediaWithPendingStyleModes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		request nativePlotRequest
+		styles  []string
+	}{
+		{"single probed drawing", nativePlotRequest{}, []string{"mono.ctb"}},
+		{"mixed modes", nativePlotRequest{styleModes: []string{"ctb", "stb"}}, nil},
+		{"pending drawings", nativePlotRequest{styleModesPending: true}, nil},
+		{"known style mode", nativePlotRequest{styleModes: []string{"stb"}}, []string{"mono.stb"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := nativePlotState{
+				Devices: []string{"DWG To PDF.pc3"},
+				Media:   []plotMedia{{Name: "A2", Width: 594, Height: 420}},
+				Modes:   []string{"ctb"},
+				Styles:  []string{"mono.ctb", "mono.stb"},
+			}
+			filterPlotStyles(&state, tc.request)
+			if !slices.Equal(state.Styles, tc.styles) || state.StyleModesPending != tc.request.styleModesPending ||
+				len(state.Devices) != 1 || len(state.Media) != 1 {
+				t.Fatalf("unexpected catalog: %+v", state)
+			}
+		})
 	}
 }
 
