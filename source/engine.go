@@ -105,12 +105,13 @@ type Change struct {
 	NewWidth        string   `json:"new_width"`
 }
 type Plan struct {
-	VerifiedFrames []modelFrame `json:"-"`
-	FrameError     string       `json:"-"`
-	SkippedXrefs   []string     `json:"-"`
-	Scan           Scan         `json:"scan"`
-	Changes        []Change     `json:"changes"`
-	Warnings       []string     `json:"warnings"`
+	VerifiedChecksum string       `json:"-"`
+	VerifiedFrames   []modelFrame `json:"-"`
+	FrameError       string       `json:"-"`
+	SkippedXrefs     []string     `json:"-"`
+	Scan             Scan         `json:"scan"`
+	Changes          []Change     `json:"changes"`
+	Warnings         []string     `json:"warnings"`
 }
 type Options struct {
 	FrameCandidates []string     `json:"-"`
@@ -1256,7 +1257,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (outp
 	if after != p.Scan.Checksum {
 		return dst, errors.New("处理期间源 DWG 变化，已将副本隔离")
 	}
-	p.VerifiedFrames, p.FrameError = post.ModelFrames, post.FrameError
+	p.VerifiedFrames, p.FrameError, p.VerifiedChecksum = post.ModelFrames, post.FrameError, post.Checksum
 	removeRedundantDrawingBackup(drawingBackupPath(dst), p.Scan.Checksum)
 	return dst, nil
 }

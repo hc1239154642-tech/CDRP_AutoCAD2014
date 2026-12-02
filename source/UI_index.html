@@ -37,8 +37,8 @@
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
-  <h3>AutoCAD 2014 · 批量布局出图</h3>
-  <p class="hint">选一次 DWG，在此读取本机设备和纸张，设置比例后直接批量输出 PDF。当前按图纸空间布局出图。</p>
+  <h3>AutoCAD 2014 · 批量出图</h3>
+  <p class="hint">选一次 DWG，选择布局 PDF、模型空间逐框 PDF，或逐框 PNG。</p>
   <label for="quickPlotSource">图纸来源</label>
   <select id="quickPlotSource">
     <option value="source">已导入 DWG</option>
@@ -62,7 +62,18 @@
     <div><label for="quickPlotStyle">打印样式（CTB/STB）</label><select id="quickPlotStyle"><option value="">沿用各布局</option></select></div>
     <div><label for="quickPlotScale">比例</label><input type="text" id="quickPlotScale" placeholder="留空沿用布局，或填写 1:100 / fit"></div>
   </div>
-  <label for="nativePlotOutput">PDF 输出目录</label>
+  <div class="two">
+    <div><label for="nativePlotScope">出图方式</label><select id="nativePlotScope">
+      <option value="layout">图纸空间布局 PDF</option>
+      <option value="model-pdf">模型空间逐框 PDF · 自动选纸</option>
+      <option value="model-png">模型空间逐框 PNG · 自动匹配像素规格</option>
+    </select></div>
+    <div><label for="nativePlotUnit">DWG 未声明单位时</label><select id="nativePlotUnit">
+      <option value="">保持待确认</option><option value="millimeters">毫米</option>
+      <option value="centimeters">厘米</option><option value="meters">米</option>
+    </select></div>
+  </div>
+  <label for="nativePlotOutput">输出目录</label>
   <input type="text" id="nativePlotOutput" placeholder="例如 D:&#92;出图">
   <fieldset style="margin:10px 0">
     <legend>A 系列加长图框</legend>
@@ -82,12 +93,14 @@
     <p id="frameMatch" class="hint" aria-live="polite"></p>
   </fieldset>
   <div class="row wrap" style="margin-top:10px">
-    <button class="primary" id="nativePlotStart" onclick="startNativePlot()" disabled>确认并批量输出 PDF</button>
+    <button id="nativePlotPreview" onclick="previewNativeFrames()" hidden>预览逐框纸张和比例</button>
+    <button class="primary" id="nativePlotStart" onclick="startNativePlot()" disabled>确认并批量输出</button>
   </div>
   <p class="hint" id="quickPlotStatus" role="status"></p>
+  <div id="nativeFramePreview"></div>
   <div id="nativePlotResults"></div>
   <h3>模型空间图框识别</h3>
-  <p class="hint">统一扫描会识别轴向矩形，以及块或外参中的矩形轮廓。此处核对位置和图幅，当前 PDF 按布局输出。</p>
+  <p class="hint">统一扫描会识别轴向矩形，以及块或外参中的矩形轮廓。可在逐框 PDF 模式下，为单个图框覆盖统一比例。PNG 使用驱动可用的像素规格自动缩放。</p>
   <div id="modelFrameResults"></div>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
   <button onclick="downloadM06(true)">下载批量打印与智能截屏插件</button>
@@ -104,7 +117,7 @@ function say(message,isBad=false){$('filemsg').textContent=message;$('filemsg').
 async function setup(){try{let a=await api('/api/info');$('console').value=a.console;$('outdir').value=a.output;$('source').value=a.desktop;logDir=a.log_dir||'';$('logPath').textContent=logDir;if(a.ansi_code_page!==936){say('安全警告：当前系统 ANSI 代码页 '+a.ansi_code_page+'（需要 936 才能安全运行 AutoCAD 2014 中文脚本）',true)}await fetchFiles();}catch(e){say(e.message,true)}}
 function copyField(id){navigator.clipboard.writeText($(id).value).then(()=>say('完整路径已复制')).catch(()=>{ $(id).select();document.execCommand('copy');say('已复制路径（兼容方式）')})}
 async function addPath(){try{let r=await api('/api/add',{path:$('source').value,recursive:$('recursive').checked});say('识别路径：'+r.resolved+'；本次加载 '+r.added+' 张，清单总计 '+r.total+' 张');await fetchFiles()}catch(e){say(e.message,true)}}
-async function fetchFiles(){lastState.scan_token='';lastState.results=[];xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles();renderQuickPlot()}
+async function fetchFiles(){lastState.scan_token='';lastState.results=[];framePreviewKey='';xrefChecked.clear();invalidatePreview();let r=await api('/api/list');files=r.files;selected=new Set(files);drawFiles();renderQuickPlot()}
 function words(v){return v.trim().toLowerCase().split('|').map(s=>s.trim()).filter(Boolean)}
 function filtered(){let inc=words($('incl').value),exc=words($('excl').value);return files.filter(x=>{let n=x.toLowerCase();return (!inc.length||inc.some(w=>n.includes(w)))&&!exc.some(w=>n.includes(w))})}
 function drawFiles(){let f=filtered();$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;let tbody=$('filebody');tbody.replaceChildren();const frag=document.createDocumentFragment();for(let path of f.slice(0,5000)){let tr=node('tr');let td=node('td'),cb=node('input');cb.type='checkbox';cb.checked=selected.has(path);cb.onchange=()=>{invalidatePreview();cb.checked?selected.add(path):selected.delete(path);$('filecount').textContent=files.length+' 张 / 已选 '+selected.size;renderCatalog(lastState.previews||[])};td.appendChild(cb);tr.appendChild(td);let filename=path.replaceAll('/','\\').split('\\').pop();tr.appendChild(node('td',filename));let cell=node('td',path,'path');cell.title=path;tr.appendChild(cell);frag.appendChild(tr)}tbody.appendChild(frag);if(f.length>5000){tbody.appendChild(node('tr','只展示前 5000 张；筛选可缩小范围'))}}
@@ -152,7 +165,9 @@ async function prepare(){
   try{
     await api('/api/prepare',config);
     previewToken='';previewConfig=null;lastState.scan_token='';
-    scanConsole=config.console;xrefChecked.clear();
+    scanConsole=config.console;xrefChecked.clear();framePreviewKey='';
+    for(const path of Object.keys(frameScaleOverrides))delete frameScaleOverrides[path];
+    for(const path of Object.keys(excludedFrames))delete excludedFrames[path];
     $('status').textContent='只读扫描正在执行…';
     await poll();
   }catch(e){busy=false;updateActions();alert(e.message)}
@@ -312,9 +327,15 @@ function updateQuickPlot(){
   const count=quickPlotPaths().length;
   $('quickPlotCount').textContent='已选 '+count+' / '+quickPlotDrawings().length+' 张';
   $('readPlotDevices').disabled=busy||count===0;
-  $('nativePlotStart').disabled=busy||count===0||!$('quickPlotPaper').value||
-    !/pdf/i.test($('quickPlotDevice').value)||!$('nativePlotOutput').value.trim()||
-    plotCatalogKey!==plotSelectionKey();
+  const scope=$('nativePlotScope').value, model=scope!=='layout';
+  const device=$('quickPlotDevice').value;
+  const ready=!busy&&count>0&&plotCatalogKey===plotSelectionKey()&&
+    (scope==='model-png'?/png/i.test(device):/pdf/i.test(device));
+  $('nativePlotPreview').hidden=!model;
+  $('nativePlotPreview').disabled=!ready||!plotMedia.length;
+  $('nativeFramePreview').hidden=!model||framePreviewKey!==nativeFrameKey();
+  $('nativePlotStart').disabled=!ready||!$('nativePlotOutput').value.trim()||
+    (model?$('nativeFramePreview').hidden||!framePreviewReady:!$('quickPlotPaper').value);
   $('quickPlotDevice').disabled=busy;
   $('quickPlotPaper').disabled=busy;
   $('quickPlotStyle').disabled=busy;
@@ -336,12 +357,35 @@ function renderModelFrames(){
     card.append(node('summary',drawingName(path)+' · '+status));
     if(item?.frame_error)card.append(node('p','识别未完整：'+item.frame_error,'hint warning'));
     if(item&&!frames.length)card.append(node('p','未找到可用的轴向矩形轮廓。','hint'));
-    for(const frame of frames){
+    for(const [index,frame] of frames.entries()){
       const kind={POLYLINE:'闭合多段线',BLOCK:'图框块',XREF:'外参'}[frame.kind];
       const round=n=>String(Number(n.toFixed(3)));
       const width=round(frame.max_x-frame.min_x),height=round(frame.max_y-frame.min_y);
       card.append(node('p',[kind,frame.name,frame.handle,width+' × '+height+' 图纸单位',
         frame.paper||'图幅待确认','左下角 '+round(frame.min_x)+', '+round(frame.min_y)].filter(Boolean).join(' · '),'hint'));
+      if($('nativePlotScope').value!=='layout'){
+        const include=node('input'),label=node('label','输出此图框');
+        include.type='checkbox';include.checked=!excludedFrames[path]?.[index+1];
+        include.onchange=()=>{
+          excludedFrames[path]??=Object.create(null);
+          if(include.checked)delete excludedFrames[path][index+1];
+          else excludedFrames[path][index+1]=true;
+          updateQuickPlot();
+        };
+        label.prepend(include);card.append(label);
+      }
+      if($('nativePlotScope').value==='model-pdf'){
+        const field=node('input'),label=node('label','此框比例（留空随统一比例）');
+        field.type='text';field.placeholder='1:100 / fit';field.value=frameScaleOverrides[path]?.[index+1]||'';
+        field.oninput=()=>{
+          frameScaleOverrides[path]??=Object.create(null);
+          const value=field.value.trim();
+          if(value)frameScaleOverrides[path][index+1]=value;
+          else delete frameScaleOverrides[path][index+1];
+          updateQuickPlot();
+        };
+        label.append(field);card.append(label);
+      }
     }
     root.append(card);
   }
@@ -395,7 +439,7 @@ function updateFrameDimensions(){
 }
 function useFramePaper(){
   const frame=selectedFrame();
-  const media=plotMedia.find(item=>Math.max(item.width,item.height)===frame.long && Math.min(item.width,item.height)===frame.short);
+  const media=plotMedia.find(item=>!item.pixels&&Math.max(item.width,item.height)===frame.long && Math.min(item.width,item.height)===frame.short);
   $('quickPlotStatus').textContent=media?'已匹配纸张：'+media.label:'当前设备未列出相同尺寸的纸张，请检查驱动自定义纸张。';
   if(media){$('quickPlotPaper').value=media.name;showDeviceMedia()}
 }
@@ -410,7 +454,8 @@ async function downloadFrame(){
     setTimeout(()=>URL.revokeObjectURL(url),2000);
   }catch(e){$('quickPlotStatus').textContent=e.message}
 }
-let plotCatalogKey='',plotMedia=[];
+let plotCatalogKey='',plotMedia=[],framePreviewKey='',framePreviewReady=false;
+const frameScaleOverrides=Object.create(null), excludedFrames=Object.create(null);
 function plotSelectionKey(){
   return JSON.stringify([$('console').value,quickPlotPaths()]);
 }
@@ -425,14 +470,14 @@ function plotOptions(id,placeholder,values,valueFor,labelFor){
 }
 function showDeviceMedia(){
   const media=plotMedia.find(item=>item.name===$('quickPlotPaper').value);
-  $('frameDeviceWidth').value=media?.width||'';
-  $('frameDeviceHeight').value=media?.height||'';
+  $('frameDeviceWidth').value=media&&!media.pixels?media.width:'';
+  $('frameDeviceHeight').value=media&&!media.pixels?media.height:'';
   updateFrameDimensions();
   updateQuickPlot();
 }
 async function readPlotCatalog(device=''){
   const selection=plotSelectionKey();
-  plotCatalogKey='';
+  plotCatalogKey='';framePreviewKey='';
   const state=await runNativePlot({Action:'catalog',Device:device});
   if(!state||selection!==plotSelectionKey())return;
   const same=value=>value;
@@ -441,23 +486,63 @@ async function readPlotCatalog(device=''){
   $('plotStyleMode').textContent='图纸样式：'+(state.modes||[]).map(mode=>mode.toUpperCase()).join(' / ');
   plotMedia=state.media||[];
   plotOptions('quickPlotPaper','请选择纸张',plotMedia,item=>item.name,
-    item=>item.label+(item.width&&item.height?' · '+item.width+' × '+item.height+' mm':''));
+    item=>item.label+(item.width&&item.height?' · '+item.width+' × '+item.height+(item.pixels?' px':' mm'):''));
   plotCatalogKey=selection;
   showDeviceMedia();
 }
+function nativePlotConfig(){
+  const scope=$('nativePlotScope').value;
+  const scales=Object.create(null), excluded=Object.create(null);
+  if(scope==='model-pdf')for(const path of quickPlotPaths()){
+    if(frameScaleOverrides[path])scales[path]=frameScaleOverrides[path];
+  }
+  if(scope!=='layout')for(const path of quickPlotPaths()){
+    if(excludedFrames[path])excluded[path]=excludedFrames[path];
+  }
+  return {Scope:scope,Device:$('quickPlotDevice').value,Media:$('quickPlotPaper').value,
+    Style:$('quickPlotStyle').value,Scale:scope==='model-png'?'fit':$('quickPlotScale').value.trim(),
+    Unit:$('nativePlotUnit').value,FrameScales:scales,ExcludeFrames:excluded};
+}
+function nativeFrameKey(){
+  return JSON.stringify([plotSelectionKey(),nativePlotConfig()]);
+}
+async function previewNativeFrames(){
+  if($('nativePlotPreview').disabled)return;
+  const config=nativePlotConfig(), key=nativeFrameKey(), root=$('nativeFramePreview');
+  try{
+    const plans=await api('/api/m06-plot',{...config,Action:'preview',Console:$('console').value,Files:quickPlotPaths()});
+    if(key!==nativeFrameKey())return;
+    root.replaceChildren(node('h3','逐框出图预览'));
+    framePreviewReady=false;
+    for(const drawing of plans){
+      const section=node('div',undefined,'preview-card');
+      section.append(node('strong',drawingName(drawing.file)));
+      if(drawing.error)section.append(node('p',drawing.error,'warning'));
+      for(const page of drawing.pages||[]){
+        const media=page.media;
+        if(!page.error)framePreviewReady=true;
+        const selected=media.label+' · '+media.width+' × '+media.height+(media.pixels?' px':' mm');
+        section.append(node('p','图框 '+page.index+' · '+(page.error||selected+' · '+page.requested_scale+
+          (page.rotate?' · 旋转纸张':'')),page.error?'warning':'hint'));
+      }
+      root.append(section);
+    }
+    framePreviewKey=key;updateQuickPlot();
+  }catch(e){$('quickPlotStatus').textContent=e.message}
+}
 async function startNativePlot(){
   if($('nativePlotStart').disabled)return;
-  const output=$('nativePlotOutput').value.trim();
-  if(!confirm('批量输出 '+quickPlotPaths().length+' 张 DWG 的布局 PDF？\n输出目录：'+output))return;
-  const state=await runNativePlot({Action:'plot',Output:output,Device:$('quickPlotDevice').value,
-    Media:$('quickPlotPaper').value,Style:$('quickPlotStyle').value,Scale:$('quickPlotScale').value.trim()});
+  const output=$('nativePlotOutput').value.trim(), config=nativePlotConfig();
+  const format=config.Scope==='model-png'?'逐框 PNG':config.Scope==='model-pdf'?'逐框 PDF':'布局 PDF';
+  if(!confirm('批量输出 '+quickPlotPaths().length+' 张 DWG 的'+format+'？\n输出目录：'+output))return;
+  const state=await runNativePlot({...config,Action:'plot',Output:output});
   if(!state)return;
   const root=$('nativePlotResults');
   root.replaceChildren();
   for(const row of state.results||[]){
     const card=node('details',undefined,'preview-card');
     const status={PLOT_DONE:'已输出',PLOT_PARTIAL:'部分输出',PLOT_FAILED:'出图失败'}[row.status]||row.status;
-    card.append(node('summary',drawingName(row.source)+' · '+status+' · '+row.count+' 个 PDF'));
+    card.append(node('summary',drawingName(row.source)+' · '+status+' · '+row.count+' 个文件'));
     if(row.output)card.append(node('p',row.output,'hint'));
     if(row.note)card.append(node('pre',row.note,'output'));
     root.append(card);
@@ -530,6 +615,8 @@ $('quickPlotDevice').addEventListener('change',()=>{
 });
 $('quickPlotPaper').addEventListener('change',showDeviceMedia);
 $('nativePlotOutput').addEventListener('input',updateQuickPlot);
+for(const id of ['nativePlotUnit','quickPlotScale','quickPlotStyle'])$(id).addEventListener('input',updateQuickPlot);
+$('nativePlotScope').addEventListener('change',()=>{renderModelFrames();updateQuickPlot()});
 for(let i=0;i<=8;i++){
   const option=node('option',i?'+'+i/4+' 倍':'标准尺寸');
   option.value=String(i);$('frameExtension').append(option);

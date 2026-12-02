@@ -57,13 +57,14 @@ type Preview struct {
 	Risks         []string        `json:"risks"`
 }
 type ResultRow struct {
-	ModelFrames []modelFrame `json:"model_frames,omitempty"`
-	FrameError  string       `json:"frame_error,omitempty"`
-	Source      string       `json:"source"`
-	Status      string       `json:"status"`
-	Output      string       `json:"output"`
-	Count       int          `json:"count"`
-	Note        string       `json:"note"`
+	FrameChecksum string       `json:"-"`
+	ModelFrames   []modelFrame `json:"model_frames,omitempty"`
+	FrameError    string       `json:"frame_error,omitempty"`
+	Source        string       `json:"source"`
+	Status        string       `json:"status"`
+	Output        string       `json:"output"`
+	Count         int          `json:"count"`
+	Note          string       `json:"note"`
 }
 type RequestPlan struct {
 	Console   string     `json:"console"`
@@ -87,6 +88,7 @@ type AppServer struct {
 	plans         []Plan
 	drawingScans  map[string]Scan
 	nativePlot    nativePlotState
+	plotCatalog   nativePlotState
 	state         JobState
 	busy          bool
 	cancel        context.CancelFunc
@@ -817,7 +819,7 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 			if len(p.SkippedXrefs) > 0 {
 				note += "\n保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")
 			}
-			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note, ModelFrames: p.VerifiedFrames, FrameError: p.FrameError})
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note, ModelFrames: p.VerifiedFrames, FrameError: p.FrameError, FrameChecksum: p.VerifiedChecksum})
 		} else {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "POSTSCAN_PASSED_NOT_CAD_ACCEPTED", Output: dst, Count: len(p.Changes), Note: "已回读字段核对；仍需 AutoCAD 图形与打印实机复查"})
 		}

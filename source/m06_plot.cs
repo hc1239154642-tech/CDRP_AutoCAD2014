@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using Autodesk.AutoCAD.ApplicationServices.Core;
 using Autodesk.AutoCAD.DatabaseServices;
+using Autodesk.AutoCAD.Geometry;
 using Autodesk.AutoCAD.PlottingServices;
 using Autodesk.AutoCAD.Runtime;
 
@@ -47,10 +48,13 @@ namespace Cdrp
                                 bool physical = settings.PlotPaperUnits != PlotPaperUnit.Pixels;
                                 if (physical) validator.SetPlotPaperUnits(settings, PlotPaperUnit.Millimeters);
                                 var size = settings.PlotPaperSize;
+                                var margins = settings.PlotPaperMargins;
                                 log.WriteLine("MEDIA\t" + Encode(media) + "\t" +
                                     Encode(validator.GetLocaleMediaName(settings, media)) + "\t" +
-                                    (physical ? size.X.ToString("0.###", CultureInfo.InvariantCulture) : "") + "\t" +
-                                    (physical ? size.Y.ToString("0.###", CultureInfo.InvariantCulture) : ""));
+                                    size.X.ToString("0.###", CultureInfo.InvariantCulture) + "\t" +
+                                    size.Y.ToString("0.###", CultureInfo.InvariantCulture) + "\t" + (physical ? "MM" : "PX") + "\t" +
+                                    (size.X - margins.MinPoint.X - margins.MaxPoint.X).ToString("0.###", CultureInfo.InvariantCulture) + "\t" +
+                                    (size.Y - margins.MinPoint.Y - margins.MaxPoint.Y).ToString("0.###", CultureInfo.InvariantCulture));
                             }
                         }
                     }
@@ -119,28 +123,110 @@ namespace Cdrp
             }
         }
 
+        [CommandMethod("CDRP_M06_MODEL_BATCH")]
+        public static void RunModel()
+        {
+            var db = HostApplicationServices.WorkingDatabase;
+            var manager = LayoutManager.Current;
+            var editor = Application.DocumentManager.MdiActiveDocument.Editor;
+            string previous = manager.CurrentLayout;
+            string model = "Model";
+            string style = Environment.GetEnvironmentVariable("CDRP_PLOT_STYLE");
+            string device = Environment.GetEnvironmentVariable("CDRP_PLOT_DEVICE");
+            string output = Environment.GetEnvironmentVariable("CDRP_PLOT_OUTPUT");
+            bool png = Environment.GetEnvironmentVariable("CDRP_PLOT_SCOPE") == "model-png";
+            short background = Convert.ToInt16(Application.GetSystemVariable("BACKGROUNDPLOT"));
+            using (var log = new StreamWriter(Environment.GetEnvironmentVariable("CDRP_PLOT_REPORT")))
+            {
+                try
+                {
+                    Application.SetSystemVariable("BACKGROUNDPLOT", (short)0);
+                    manager.CurrentLayout = model;
+                    var layoutId = manager.GetLayoutId(manager.CurrentLayout);
+                    using (var originalView = editor.GetCurrentView())
+                    {
+                        try
+                        {
+                            foreach (string line in File.ReadLines(Environment.GetEnvironmentVariable("CDRP_PLOT_FRAMES")))
+                            {
+                                string[] parts = line.Split('\t');
+                                string index = parts[0];
+                                try
+                                {
+                                    if (parts.Length != 8) throw new InvalidOperationException("Invalid frame plot record");
+                                    double x1 = Number(parts[1]), y1 = Number(parts[2]), x2 = Number(parts[3]), y2 = Number(parts[4]);
+                                    using (var view = editor.GetCurrentView())
+                                    {
+                                        view.PerspectiveEnabled = false;
+                                        view.ViewDirection = Vector3d.ZAxis;
+                                        view.Target = Point3d.Origin;
+                                        view.ViewTwist = 0;
+                                        view.CenterPoint = new Point2d((x1 + x2) / 2, (y1 + y2) / 2);
+                                        view.Width = (x2 - x1) * 1.1;
+                                        view.Height = (y2 - y1) * 1.1;
+                                        editor.SetCurrentView(view);
+                                    }
+                                    string media = Encoding.UTF8.GetString(Convert.FromBase64String(parts[5]));
+                                    string file = Path.Combine(output, "Frame_" + Int32.Parse(index).ToString("D3") + (png ? ".png" : ".pdf"));
+                                    WritePage(db, layoutId, file, style, parts[7], device, media,
+                                        new Extents2d(x1, y1, x2, y2), Boolean.Parse(parts[6]), png);
+                                    log.WriteLine((png ? "PNG" : "PDF") + "\t" + Path.GetFileName(file));
+                                }
+                                catch (System.Exception ex) { log.WriteLine("ERROR\tFrame " + index + ": " + ex.Message); }
+                            }
+                        }
+                        finally { editor.SetCurrentView(originalView); }
+                    }
+                    log.WriteLine("COMPLETE");
+                }
+                finally
+                {
+                    try { manager.CurrentLayout = previous; }
+                    finally { Application.SetSystemVariable("BACKGROUNDPLOT", background); }
+                }
+            }
+        }
+
+        private static double Number(string value)
+        {
+            return Double.Parse(value, CultureInfo.InvariantCulture);
+        }
+
         private static string SafeName(string name)
         {
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             return name;
         }
 
-        private static void WritePage(Database db, ObjectId layoutId, string file, string style, string ratio, string device, string media)
+        private static void CheckPrintableArea(PlotSettings settings, Extents2d window, bool rotate, double scale)
+        {
+            var size = settings.PlotPaperSize;
+            var margins = settings.PlotPaperMargins;
+            double width = size.X - margins.MinPoint.X - margins.MaxPoint.X;
+            double height = size.Y - margins.MinPoint.Y - margins.MaxPoint.Y;
+            if (rotate) { double swap = width; width = height; height = swap; }
+            if ((window.MaxPoint.X - window.MinPoint.X) * scale > width + 0.05 ||
+                (window.MaxPoint.Y - window.MinPoint.Y) * scale > height + 0.05)
+                throw new InvalidOperationException("Frame exceeds printable area at fixed scale; choose full-bleed media or fit");
+        }
+
+        private static void WritePage(Database db, ObjectId layoutId, string file, string style, string ratio, string device, string media,
+                                      Extents2d? window = null, bool rotate = false, bool png = false)
         {
             using (var tr = db.TransactionManager.StartTransaction())
-            using (var settings = new PlotSettings(false))
+            using (var settings = new PlotSettings(window.HasValue))
             {
                 var layout = (Layout)tr.GetObject(layoutId, OpenMode.ForRead);
                 settings.CopyFrom(layout);
                 var validator = PlotSettingsValidator.Current;
                 if (!String.IsNullOrEmpty(device))
-                    {
+                {
                     validator.SetPlotConfigurationName(settings, device, null);
                     validator.RefreshLists(settings);
                     if (!String.IsNullOrEmpty(media)) validator.SetCanonicalMediaName(settings, media);
                 }
-                if (settings.PlotConfigurationName.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) < 0)
-                    throw new InvalidOperationException("Select a PDF output device");
+                if (settings.PlotConfigurationName.IndexOf(png ? "PNG" : "PDF", StringComparison.OrdinalIgnoreCase) < 0)
+                    throw new InvalidOperationException("Output driver does not match file format");
                 validator.RefreshLists(settings);
                 if (!String.IsNullOrEmpty(style))
                 {
@@ -153,6 +239,18 @@ namespace Cdrp
                     if (!installed) throw new InvalidOperationException("Plot style is not installed: " + style);
                     validator.SetCurrentStyleSheet(settings, style);
                     settings.PlotPlotStyles = true;
+                }
+                if (window.HasValue)
+                {
+                    validator.SetPlotWindowArea(settings, window.Value);
+                    validator.SetPlotType(settings, Autodesk.AutoCAD.DatabaseServices.PlotType.Window);
+                    validator.SetPlotRotation(settings, rotate ? PlotRotation.Degrees090 : PlotRotation.Degrees000);
+                    validator.SetPlotCentered(settings, true);
+                    if (png && settings.PlotPaperUnits != PlotPaperUnit.Pixels)
+                        throw new InvalidOperationException("PNG driver media must use pixels");
+                    if (!png) validator.SetPlotPaperUnits(settings, PlotPaperUnit.Millimeters);
+                    if (!png && ratio != "fit")
+                        CheckPrintableArea(settings, window.Value, rotate, Number(ratio.Split(':')[0]));
                 }
                 if (ratio == "fit")
                 {

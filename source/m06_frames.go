@@ -39,11 +39,26 @@ func parseModelFrame(parts []string) (modelFrame, bool) {
 	if width <= 0 || height <= 0 || math.IsInf(width, 0) || math.IsInf(height, 0) {
 		return frame, false
 	}
-	unitMM := map[string]float64{"millimeters": 1, "centimeters": 10, "meters": 1000, "inches": 25.4, "feet": 304.8}
-	if mm := unitMM[strings.ToLower(frame.Units)]; mm > 0 {
+	if mm := frameUnitMM(frame.Units); mm > 0 {
 		frame.Paper = matchFramePaper(width*mm, height*mm)
 	}
 	return frame, true
+}
+
+func frameUnitMM(unit string) float64 {
+	switch strings.ToLower(unit) {
+	case "millimeters":
+		return 1
+	case "centimeters":
+		return 10
+	case "meters":
+		return 1000
+	case "inches":
+		return 25.4
+	case "feet":
+		return 304.8
+	}
+	return 0
 }
 
 func matchFramePaper(width, height float64) string {
