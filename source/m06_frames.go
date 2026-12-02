@@ -87,9 +87,25 @@ func matchFramePaper(width, height float64) string {
 }
 
 func sortModelFrames(frames []modelFrame) []modelFrame {
+	byReference := make(map[string][]modelFrame)
+	for _, frame := range frames {
+		if frame.Kind == "XREF" || frame.Kind == "BLOCK" {
+			byReference[frame.Handle] = append(byReference[frame.Handle], frame)
+		}
+	}
 	unique := frames[:0]
 	positions := make(map[[4]float64]int, len(frames))
 	for _, frame := range frames {
+		inner := false
+		for _, outer := range byReference[frame.Handle] {
+			if isInnerFrameLine(frame, outer) {
+				inner = true
+				break
+			}
+		}
+		if inner {
+			continue
+		}
 		bounds := [4]float64{frame.MinX, frame.MinY, frame.MaxX, frame.MaxY}
 		if at, exists := positions[bounds]; exists {
 			if frame.Kind == "XREF" || frame.Kind == "BLOCK" && unique[at].Kind == "POLYLINE" {
@@ -112,4 +128,15 @@ func sortModelFrames(frames []modelFrame) []modelFrame {
 		return a.Handle < b.Handle
 	})
 	return frames
+}
+
+func isInnerFrameLine(frame, outer modelFrame) bool {
+	width, height := frame.MaxX-frame.MinX, frame.MaxY-frame.MinY
+	outerW, outerH := outer.MaxX-outer.MinX, outer.MaxY-outer.MinY
+	// A slightly inset, similarly sized outline within the SAME reference
+	// is a border of that sheet. Separate sheets sharing a block stay intact.
+	return width >= 0.85*outerW && height >= 0.85*outerH &&
+		width < outerW && height < outerH &&
+		frame.MinX > outer.MinX && frame.MinY > outer.MinY &&
+		frame.MaxX < outer.MaxX && frame.MaxY < outer.MaxY
 }

@@ -803,3 +803,33 @@ func TestM06RejectsTruncatedPDF(t *testing.T) {
 		}
 	}
 }
+
+func TestCoreConsoleSharedScanReadsManagedLayouts(t *testing.T) {
+	lisp, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToUpper(string(lisp)), "(LAYOUTLIST") {
+		t.Fatal("AutoCAD 2014 Core Console does not expose LAYOUTLIST")
+	}
+	raw, err := mergeXrefReport("PLOT_MODE\tctb\nRESULT\tSCANNED", "PLOT_LAYOUT_NAME\t57K+5Zu+QQ==\r\nCOMPLETE\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := parseScan("host.dwg", raw, "hash")
+	if err != nil || scan.PlotStyleMode != "ctb" || len(scan.PlotLayouts) != 1 ||
+		scan.PlotLayouts[0] != decodeXrefField("57K+5Zu+QQ==") {
+		t.Fatalf("scan=%+v error=%v", scan, err)
+	}
+}
+
+func TestModelFramesUseOuterBorderForEachXrefInsertion(t *testing.T) {
+	outerA := modelFrame{Handle: "69838", Kind: "XREF", MinX: -16285, MinY: 206262, MaxX: 43115, MaxY: 248262}
+	innerA := modelFrame{Handle: "69838", Kind: "XREF", MinX: -13285, MinY: 207262, MaxX: 42115, MaxY: 247262}
+	outerB := modelFrame{Handle: "69839", Kind: "XREF", MinX: -75685, MinY: 206262, MaxX: -16285, MaxY: 248262}
+	innerB := modelFrame{Handle: "69839", Kind: "XREF", MinX: -72685, MinY: 207262, MaxX: -17285, MaxY: 247262}
+	frames := sortModelFrames([]modelFrame{innerA, outerA, outerB, innerB})
+	if len(frames) != 2 || frames[0] != outerB || frames[1] != outerA {
+		t.Fatalf("expected one outer outline per insertion, got %+v", frames)
+	}
+}

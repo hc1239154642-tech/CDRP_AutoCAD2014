@@ -28,9 +28,24 @@ namespace Cdrp
                     string found = reference == null ? "" : reference.Filename;
                     writer.WriteLine(Encode(node.Name) + "\t" + status + "\t" + Encode(found));
                 }
+                WriteLayouts(database, writer);
                 try { WriteModelFrames(database, writer); }
                 catch (System.Exception ex) { writer.WriteLine("FRAME_ERROR\t" + Encode(ex.Message)); }
                 writer.WriteLine("COMPLETE");
+            }
+        }
+
+        private static void WriteLayouts(Database database, StreamWriter writer)
+        {
+            using (var transaction = database.TransactionManager.StartTransaction())
+            {
+                var layouts = (DBDictionary)transaction.GetObject(database.LayoutDictionaryId, OpenMode.ForRead);
+                foreach (DBDictionaryEntry entry in layouts)
+                {
+                    var layout = (Layout)transaction.GetObject(entry.Value, OpenMode.ForRead);
+                    if (!layout.ModelType)
+                        writer.WriteLine("PLOT_LAYOUT_NAME\t" + Encode(layout.LayoutName));
+                }
             }
         }
 

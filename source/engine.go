@@ -266,6 +266,12 @@ func parseScan(source, raw, hash string) (Scan, error) {
 			if len(parts) == 2 {
 				scan.PlotStyleMode = parts[1]
 			}
+		case "PLOT_LAYOUT_NAME":
+			if len(parts) == 2 {
+				if name := decodeXrefField(parts[1]); name != "" {
+					scan.PlotLayouts = append(scan.PlotLayouts, name)
+				}
+			}
 		case "PLOT_LAYOUT":
 			if len(parts) == 2 {
 				scan.PlotLayouts = append(scan.PlotLayouts, parts[1])

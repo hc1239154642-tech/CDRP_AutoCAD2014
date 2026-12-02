@@ -81,7 +81,7 @@ func mergeXrefReport(raw, report string) (string, error) {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
 		switch {
 		case len(fields) == 9 && fields[0] == "FRAME",
-			len(fields) == 2 && fields[0] == "FRAME_ERROR":
+			len(fields) == 2 && (fields[0] == "FRAME_ERROR" || fields[0] == "PLOT_LAYOUT_NAME"):
 			merged.WriteString(strings.Join(fields, "\t") + "\n")
 		case len(fields) == 3:
 			merged.WriteString("XREF_FOUND\t" + strings.Join(fields, "\t") + "\n")
