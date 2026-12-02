@@ -885,3 +885,61 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 		t.Fatal("CDRP_SCAN must reject unsaved drawings before creating or writing the scan report")
 	}
 }
+
+
+func TestM03ProxyMetadataIsPreservedByScanParser(t *testing.T) {
+	raw := "BEGIN\\tCDRP\\tSCAN\\n" +
+		"UNSUPPORTED\\tMODEL\\tA1\\tACAD_PROXY_ENTITY\\tAcDbEntity,AcDbProxyEntity\\tTCH_Architectural\\t128\\tTIANZHENG_PROXY_READ_ONLY\\n" +
+		"RESULT\\tSCANNED\\n"
+	scan, err := parseScan("fixture.dwg", raw, "fixture-sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.Unsupported) != 1 {
+		t.Fatalf("expected one read-only proxy diagnostic, got %+v", scan.Unsupported)
+	}
+	for _, want := range []string{"ACAD_PROXY_ENTITY", "TCH_Architectural", "128", "TIANZHENG_PROXY_READ_ONLY"} {
+		if !strings.Contains(scan.Unsupported[0], want) {
+			t.Fatalf("proxy diagnostic lost %q: %s", want, scan.Unsupported[0])
+		}
+	}
+}
+
+func TestM03ProxyDiagnosticsAreReadOnlyAndVisible(t *testing.T) {
+	core, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(core)
+	for _, marker := range []string{
+		"(defun cdrp:subclasses",
+		"(defun cdrp:xdata-apps",
+		"(defun cdrp:proxy-bytes",
+		"TIANZHENG_PROXY_READ_ONLY",
+		"PROXY_READ_ONLY",
+		"AEC_OBJECT_READ_ONLY",
+		"(cdrp:text-or-unknown ed owner en)",
+	} {
+		if !strings.Contains(source, marker) {
+			t.Fatalf("M03 diagnostic contract missing %q", marker)
+		}
+	}
+	start := strings.Index(source, "(defun cdrp:subclasses")
+	end := strings.Index(source[start:], "(defun cdrp:num")
+	if start < 0 || end < 0 {
+		t.Fatal("M03 read-only helper block boundaries are missing")
+	}
+	helpers := strings.ToLower(source[start : start+end])
+	for _, forbidden := range []string{"entmod", "entdel", "(command"} {
+		if strings.Contains(helpers, forbidden) {
+			t.Fatalf("M03 read-only diagnostic helpers contain mutation call %q", forbidden)
+		}
+	}
+	ui, err := assets.ReadFile("ui/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(ui), "只读对象诊断（未修改）") || !strings.Contains(string(ui), "item.unsupported") {
+		t.Fatal("per-drawing UI does not render read-only proxy diagnostics")
+	}
+}
