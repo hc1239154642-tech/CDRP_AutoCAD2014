@@ -275,7 +275,7 @@ func TestDiscoverRecursiveAndExcludeCopies(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "sub"), 0700)
 	os.WriteFile(filepath.Join(root, "a.dwg"), []byte("a"), 0600)
 	os.WriteFile(filepath.Join(root, "sub", "b.DWG"), []byte("b"), 0600)
-	for _, name := range []string{"a_CDRP_FIXED.dwg", "a_修复.dwg", "a_待复核_0002.DWG"} {
+	for _, name := range []string{"a_CDRP_FIXED.dwg", "a_修复.dwg", "a_待复核_0002.DWG", ".CDRP_SCAN_orphan.dwg"} {
 		os.WriteFile(filepath.Join(root, name), []byte("x"), 0600)
 	}
 	a, _ := discoverDWG(root, true)
@@ -740,5 +740,66 @@ func TestSharedScanCanReplanWithoutCoreConsole(t *testing.T) {
 		app.state.Changed != 1 || app.plans[0].Scan.Checksum != "source-checksum" ||
 		app.state.Previews[0].PlotStyleMode != "ctb" || app.state.Previews[0].PlotLayouts[0] != "A2" {
 		t.Fatalf("replan: %d %s %+v", rec.Code, rec.Body, app.state)
+	}
+}
+
+func TestFontTargetsDistinguishSameBasenameInDifferentFolders(t *testing.T) {
+	old, target := "C:/old/font.shx", "C:/new/font.shx"
+	scan := Scan{Styles: []Style{{Name: "MAIN", Main: old, MainStatus: "MISSING_SHX", Dependency: "LOCAL"}}}
+	plan, err := makePlan(scan, []FontRule{{Role: "MAIN", Source: old, Target: target}}, nil, Options{Width: 1, OnlyMissing: true})
+	if err != nil || len(plan.Changes) != 1 {
+		t.Fatalf("plan=%+v error=%v", plan, err)
+	}
+	if len(verifyPlan(plan, scan)) == 0 {
+		t.Fatal("wrong same-basename font accepted")
+	}
+	post := scan
+	post.Styles = append([]Style(nil), scan.Styles...)
+	post.Styles[0].Main = target
+	if fail := verifyPlan(plan, post); len(fail) != 0 {
+		t.Fatal(fail)
+	}
+}
+
+func TestM06FramesScanReport(t *testing.T) {
+	report := "FRAME\t10\tXREF\tQTI=\t0\t0\t594\t420\tMillimeters\n" +
+		"FRAME\t11\tPOLYLINE\t\t0\t0\t594\t420\tMillimeters\n" +
+		"FRAME\t20\tPOLYLINE\t\t1000\t0\t2039.5\t420\tMillimeters\n" +
+		"FRAME\t30\tBLOCK\t\tNaN\t0\t100\t100\tMillimeters\nCOMPLETE"
+	raw, err := mergeXrefReport("RESULT\tSCANNED", report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := parseScan("host.dwg", raw, "checksum")
+	if err != nil || len(scan.ModelFrames) != 2 {
+		t.Fatalf("frames=%+v error=%v", scan.ModelFrames, err)
+	}
+	if scan.ModelFrames[0].Paper != "A2" || scan.ModelFrames[1].Paper != "A2+0.75" {
+		t.Fatal(scan.ModelFrames)
+	}
+	if actual := matchFramePaper(420, 1039.5); actual != "A2+0.75" {
+		t.Fatalf("portrait: %s", actual)
+	}
+	if actual := matchFramePaper(430, 1039.5); actual != "" {
+		t.Fatalf("nonstandard short edge was classified: %s", actual)
+	}
+}
+
+func TestM06RejectsTruncatedPDF(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plot.pdf")
+	for _, test := range []struct {
+		body  string
+		valid bool
+	}{
+		{"%PDF-1.4\ntruncated", false},
+		{"not a PDF\n%%EOF\n", false},
+		{"%PDF-1.4\n%%EOF\r\n", true},
+	} {
+		if err := os.WriteFile(path, []byte(test.body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if validPlotPDF(path) != test.valid {
+			t.Fatalf("wrong PDF response: %q", test.body)
+		}
 	}
 }

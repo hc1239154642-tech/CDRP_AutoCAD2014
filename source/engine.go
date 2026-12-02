@@ -68,6 +68,8 @@ type InsertInfo struct {
 	Rotation string `json:"rotation"`
 }
 type Scan struct {
+	ModelFrames   []modelFrame
+	FrameError    string
 	PlotStyleMode string
 	PlotLayouts   []string
 	XrefReported  bool              `json:"-"`
@@ -103,10 +105,12 @@ type Change struct {
 	NewWidth        string   `json:"new_width"`
 }
 type Plan struct {
-	SkippedXrefs []string `json:"-"`
-	Scan         Scan     `json:"scan"`
-	Changes      []Change `json:"changes"`
-	Warnings     []string `json:"warnings"`
+	VerifiedFrames []modelFrame `json:"-"`
+	FrameError     string       `json:"-"`
+	SkippedXrefs   []string     `json:"-"`
+	Scan           Scan         `json:"scan"`
+	Changes        []Change     `json:"changes"`
+	Warnings       []string     `json:"warnings"`
 }
 type Options struct {
 	FrameCandidates []string     `json:"-"`
@@ -139,6 +143,12 @@ func baseFont(p string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
 	parts := strings.Split(p, "/")
 	return strings.ToLower(parts[len(parts)-1])
+}
+func fontMatchesTarget(saved, requested string) bool {
+	if strings.ContainsAny(requested, "\\/") {
+		return normalizedFont(saved) == normalizedFont(requested)
+	}
+	return baseFont(saved) == baseFont(requested)
 }
 func normalizedFont(p string) string { return strings.ToLower(strings.ReplaceAll(p, "\\", "/")) }
 func parseFontRules(s string) ([]FontRule, error) {
@@ -243,6 +253,14 @@ func parseScan(source, raw, hash string) (Scan, error) {
 			if len(parts) == 5 {
 				scan.Xrefs = append(scan.Xrefs, Xref{Name: parts[1], SavedPath: parts[2], Kind: parts[3], Flags: parts[4], PathType: xrefPathType(parts[2])})
 			}
+		case "FRAME":
+			if frame, ok := parseModelFrame(parts); ok {
+				scan.ModelFrames = append(scan.ModelFrames, frame)
+			}
+		case "FRAME_ERROR":
+			if len(parts) == 2 {
+				scan.FrameError = decodeXrefField(parts[1])
+			}
 		case "PLOT_MODE":
 			if len(parts) == 2 {
 				scan.PlotStyleMode = parts[1]
@@ -288,6 +306,7 @@ func parseScan(source, raw, hash string) (Scan, error) {
 			x.Status = "Unknown"
 		}
 	}
+	scan.ModelFrames = sortModelFrames(scan.ModelFrames)
 	return scan, nil
 }
 func replaceOnce(s string, rules []TextRule) string {
@@ -425,7 +444,7 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 					}
 				}
 			}
-			if matched != nil && baseFont(item.font) != baseFont(matched.Target) {
+			if matched != nil && !fontMatchesTarget(item.font, matched.Target) {
 				p.Changes = append(p.Changes, Change{Kind: "FONT", Name: s.Name, Original: item.font, New: matched.Target, Role: item.role})
 			}
 		}
@@ -881,7 +900,7 @@ func verifyPlan(plan Plan, post Scan) []string {
 			if c.Role == "BIG" {
 				font = s.Big
 			}
-			if !ok || baseFont(font) != baseFont(c.New) {
+			if !ok || !fontMatchesTarget(font, c.New) {
 				fail = append(fail, "文字样式字体回读不一致: "+c.Name)
 			}
 		} else if c.Kind == "XREF" {
@@ -1237,6 +1256,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (outp
 	if after != p.Scan.Checksum {
 		return dst, errors.New("处理期间源 DWG 变化，已将副本隔离")
 	}
+	p.VerifiedFrames, p.FrameError = post.ModelFrames, post.FrameError
 	removeRedundantDrawingBackup(drawingBackupPath(dst), p.Scan.Checksum)
 	return dst, nil
 }
@@ -1307,7 +1327,7 @@ var generatedCopySuffix = regexp.MustCompile(`_(修复|待复核)(_[0-9]{4})?\.d
 
 func safeDWG(path string) bool {
 	l := strings.ToLower(filepath.Base(path))
-	return strings.HasSuffix(l, ".dwg") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review") && !generatedCopySuffix.MatchString(l)
+	return strings.HasSuffix(l, ".dwg") && !strings.HasPrefix(l, ".cdrp_scan_") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review") && !generatedCopySuffix.MatchString(l)
 }
 func discoverDWG(folder string, rec bool) ([]string, error) {
 	st, e := os.Stat(folder)
@@ -1318,7 +1338,7 @@ func discoverDWG(folder string, rec bool) ([]string, error) {
 	if rec {
 		e = filepath.WalkDir(folder, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
-				return nil
+				return err
 			}
 			if d.IsDir() {
 				if strings.EqualFold(d.Name(), "CDRP_OUTPUT") {
@@ -1341,6 +1361,9 @@ func discoverDWG(folder string, rec bool) ([]string, error) {
 			for _, d := range list {
 				if !d.IsDir() && safeDWG(d.Name()) {
 					out = append(out, filepath.Join(folder, d.Name()))
+					if len(out) > 50000 {
+						return nil, errors.New("文件数量超出 50000 张安全上限")
+					}
 				}
 			}
 		}

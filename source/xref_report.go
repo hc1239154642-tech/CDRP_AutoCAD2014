@@ -79,10 +79,15 @@ func mergeXrefReport(raw, report string) (string, error) {
 	merged.WriteString("\nXREF_REPORT_COMPLETE\n")
 	for _, line := range entries[:len(entries)-1] {
 		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
-		if len(fields) != 3 {
+		switch {
+		case len(fields) == 9 && fields[0] == "FRAME",
+			len(fields) == 2 && fields[0] == "FRAME_ERROR":
+			merged.WriteString(strings.Join(fields, "\t") + "\n")
+		case len(fields) == 3:
+			merged.WriteString("XREF_FOUND\t" + strings.Join(fields, "\t") + "\n")
+		default:
 			return "", errors.New("AutoCAD 外参图报告格式无效")
 		}
-		merged.WriteString("XREF_FOUND\t" + strings.Join(fields, "\t") + "\n")
 	}
 	return merged.String(), nil
 }

@@ -1,0 +1,100 @@
+package main
+
+import (
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+type modelFrame struct {
+	Handle string  `json:"handle"`
+	Kind   string  `json:"kind"`
+	Name   string  `json:"name"`
+	MinX   float64 `json:"min_x"`
+	MinY   float64 `json:"min_y"`
+	MaxX   float64 `json:"max_x"`
+	MaxY   float64 `json:"max_y"`
+	Units  string  `json:"units"`
+	Paper  string  `json:"paper"`
+}
+
+func parseModelFrame(parts []string) (modelFrame, bool) {
+	var frame modelFrame
+	if len(parts) != 9 || parts[1] == "" {
+		return frame, false
+	}
+	frame.Handle, frame.Kind, frame.Name, frame.Units = parts[1], parts[2], decodeXrefField(parts[3]), parts[8]
+	if frame.Kind != "POLYLINE" && frame.Kind != "BLOCK" && frame.Kind != "XREF" {
+		return frame, false
+	}
+	for i, target := range []*float64{&frame.MinX, &frame.MinY, &frame.MaxX, &frame.MaxY} {
+		value, err := strconv.ParseFloat(parts[i+4], 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+			return frame, false
+		}
+		*target = value
+	}
+	width, height := frame.MaxX-frame.MinX, frame.MaxY-frame.MinY
+	if width <= 0 || height <= 0 || math.IsInf(width, 0) || math.IsInf(height, 0) {
+		return frame, false
+	}
+	unitMM := map[string]float64{"millimeters": 1, "centimeters": 10, "meters": 1000, "inches": 25.4, "feet": 304.8}
+	if mm := unitMM[strings.ToLower(frame.Units)]; mm > 0 {
+		frame.Paper = matchFramePaper(width*mm, height*mm)
+	}
+	return frame, true
+}
+
+func matchFramePaper(width, height float64) string {
+	long, short := math.Max(width, height), math.Min(width, height)
+	for _, base := range []struct {
+		name        string
+		long, short float64
+	}{
+		{"A0", 1189, 841}, {"A1", 841, 594}, {"A2", 594, 420}, {"A3", 420, 297},
+	} {
+		if math.Abs(short-base.short) > base.short*0.005 {
+			continue
+		}
+		for q := 0; q <= 8; q++ {
+			want := base.long * (1 + float64(q)/4)
+			if math.Abs(long-want) > want*0.005 {
+				continue
+			}
+			if q == 0 {
+				return base.name
+			}
+			return base.name + "+" + strconv.FormatFloat(float64(q)/4, 'f', -1, 64)
+		}
+	}
+	return ""
+}
+
+func sortModelFrames(frames []modelFrame) []modelFrame {
+	unique := frames[:0]
+	positions := make(map[[4]float64]int, len(frames))
+	for _, frame := range frames {
+		bounds := [4]float64{frame.MinX, frame.MinY, frame.MaxX, frame.MaxY}
+		if at, exists := positions[bounds]; exists {
+			if frame.Kind == "XREF" || frame.Kind == "BLOCK" && unique[at].Kind == "POLYLINE" {
+				unique[at] = frame
+			}
+			continue
+		}
+		positions[bounds] = len(unique)
+		unique = append(unique, frame)
+	}
+	frames = unique
+	sort.SliceStable(frames, func(i, j int) bool {
+		a, b := frames[i], frames[j]
+		if a.MaxY != b.MaxY {
+			return a.MaxY > b.MaxY
+		}
+		if a.MinX != b.MinX {
+			return a.MinX < b.MinX
+		}
+		return a.Handle < b.Handle
+	})
+	return frames
+}

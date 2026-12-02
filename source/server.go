@@ -41,6 +41,8 @@ type JobState struct {
 	Warnings    int         `json:"warnings"`
 }
 type Preview struct {
+	ModelFrames   []modelFrame    `json:"model_frames"`
+	FrameError    string          `json:"frame_error"`
 	PlotStyleMode string          `json:"plot_style_mode"`
 	PlotLayouts   []string        `json:"plot_layouts"`
 	Source        string          `json:"source"`
@@ -55,11 +57,13 @@ type Preview struct {
 	Risks         []string        `json:"risks"`
 }
 type ResultRow struct {
-	Source string `json:"source"`
-	Status string `json:"status"`
-	Output string `json:"output"`
-	Count  int    `json:"count"`
-	Note   string `json:"note"`
+	ModelFrames []modelFrame `json:"model_frames,omitempty"`
+	FrameError  string       `json:"frame_error,omitempty"`
+	Source      string       `json:"source"`
+	Status      string       `json:"status"`
+	Output      string       `json:"output"`
+	Count       int          `json:"count"`
+	Note        string       `json:"note"`
 }
 type RequestPlan struct {
 	Console   string     `json:"console"`
@@ -534,7 +538,7 @@ func previewForPlan(plan Plan, status, expectedFrame string) Preview {
 	return Preview{Source: scan.Source, Status: status, Changes: plan.Changes, ChangeCount: len(plan.Changes),
 		Warnings: plan.Warnings, Xrefs: scan.Xrefs, Styles: scan.Styles, Candidates: scan.Candidates,
 		Unsupported: scan.Unsupported, Risks: plotRisks(scan, expectedFrame),
-		PlotStyleMode: scan.PlotStyleMode, PlotLayouts: scan.PlotLayouts}
+		PlotStyleMode: scan.PlotStyleMode, PlotLayouts: scan.PlotLayouts, ModelFrames: scan.ModelFrames, FrameError: scan.FrameError}
 }
 
 func (a *AppServer) apiReplan(w http.ResponseWriter, r *http.Request) {
@@ -813,7 +817,7 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 			if len(p.SkippedXrefs) > 0 {
 				note += "\n保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")
 			}
-			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note})
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note, ModelFrames: p.VerifiedFrames, FrameError: p.FrameError})
 		} else {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "POSTSCAN_PASSED_NOT_CAD_ACCEPTED", Output: dst, Count: len(p.Changes), Note: "已回读字段核对；仍需 AutoCAD 图形与打印实机复查"})
 		}

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -227,7 +229,7 @@ func (a *AppServer) runM06(ctx context.Context, req nativePlotRequest, cancel co
 				if value == filepath.Base(value) && strings.EqualFold(filepath.Ext(value), ".pdf") && validPlotPDF(filepath.Join(output, value)) {
 					row.Count++
 				} else {
-					messages = append(messages, "PDF 未通过文件头检查："+value)
+					messages = append(messages, "PDF 不完整或文件头无效："+value)
 				}
 			}
 		}
@@ -248,9 +250,19 @@ func validPlotPDF(path string) bool {
 		return false
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 12 {
+		return false
+	}
 	var header [5]byte
-	n, err := f.Read(header[:])
-	return err == nil && n == len(header) && string(header[:]) == "%PDF-"
+	if _, err = io.ReadFull(f, header[:]); err != nil || string(header[:]) != "%PDF-" {
+		return false
+	}
+	tail := make([]byte, min(info.Size(), 4096))
+	if _, err = f.ReadAt(tail, info.Size()-int64(len(tail))); err != nil {
+		return false
+	}
+	return bytes.HasSuffix(bytes.TrimSpace(tail), []byte("%%EOF"))
 }
 
 func mergePlotCatalog(state *nativePlotState, raw string, first bool) error {

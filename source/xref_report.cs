@@ -28,8 +28,93 @@ namespace Cdrp
                     string found = reference == null ? "" : reference.Filename;
                     writer.WriteLine(Encode(node.Name) + "\t" + status + "\t" + Encode(found));
                 }
+                try { WriteModelFrames(database, writer); }
+                catch (System.Exception ex) { writer.WriteLine("FRAME_ERROR\t" + Encode(ex.Message)); }
                 writer.WriteLine("COMPLETE");
             }
+        }
+
+        private static void WriteModelFrames(Database db, StreamWriter writer)
+        {
+            using (var tr = db.TransactionManager.StartTransaction())
+            {
+                var table = (BlockTable)tr.GetObject(db.BlockTableId, OpenMode.ForRead);
+                var model = (BlockTableRecord)tr.GetObject(table[BlockTableRecord.ModelSpace], OpenMode.ForRead);
+                foreach (ObjectId id in model)
+                {
+                    var entity = tr.GetObject(id, OpenMode.ForRead) as Entity;
+                    if (entity == null || !IsVisible(entity, tr)) continue;
+                    var line = entity as Polyline;
+                    var block = entity as BlockReference;
+                    Extents3d bounds;
+                    if (line != null && TryRectangle(line, Matrix3d.Identity, out bounds))
+                    {
+                        WriteFrame(writer, entity, "POLYLINE", "", bounds, db.Insunits.ToString());
+                    }
+                    else if (block != null)
+                    {
+                        var definition = (BlockTableRecord)tr.GetObject(block.BlockTableRecord, OpenMode.ForRead);
+                        if (definition.IsUnloaded) continue;
+                        if (!block.ExtensionDictionary.IsNull)
+                        {
+                            var dict = (DBDictionary)tr.GetObject(block.ExtensionDictionary, OpenMode.ForRead);
+                            if (dict.Contains("ACAD_FILTER")) continue;
+                        }
+                        string kind = definition.IsFromExternalReference ? "XREF" : "BLOCK";
+                        foreach (ObjectId child in definition)
+                        {
+                            var border = tr.GetObject(child, OpenMode.ForRead) as Polyline;
+                            if (border != null && IsVisible(border, tr) &&
+                                TryRectangle(border, block.BlockTransform, out bounds))
+                                WriteFrame(writer, entity, kind, definition.Name, bounds, db.Insunits.ToString());
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool IsVisible(Entity entity, Transaction tr)
+        {
+            var layer = (LayerTableRecord)tr.GetObject(entity.LayerId, OpenMode.ForRead);
+            return entity.Visible && !layer.IsOff && !layer.IsFrozen && layer.IsPlottable;
+        }
+
+        private static bool TryRectangle(Polyline line, Matrix3d transform, out Extents3d bounds)
+        {
+            bounds = new Extents3d();
+            if (!line.Closed || line.NumberOfVertices != 4) return false;
+            var points = new Point3d[4];
+            for (int i = 0; i < points.Length; i++)
+            {
+                if (Math.Abs(line.GetBulgeAt(i)) > 1e-10) return false;
+                points[i] = line.GetPoint3dAt(i).TransformBy(transform);
+                if (i == 0) bounds = new Extents3d(points[i], points[i]);
+                else bounds.AddPoint(points[i]);
+            }
+            double width = bounds.MaxPoint.X - bounds.MinPoint.X;
+            double height = bounds.MaxPoint.Y - bounds.MinPoint.Y;
+            double tolerance = Math.Max(width, height) * 1e-6;
+            if (!(width > tolerance && height > tolerance)) return false;
+            for (int i = 0; i < points.Length; i++)
+            {
+                Point3d a = points[i], b = points[(i + 1) % 4];
+                if (Math.Abs(a.Z - points[0].Z) > tolerance) return false;
+                double dx = Math.Abs(a.X - b.X), dy = Math.Abs(a.Y - b.Y);
+                if (!(dx <= tolerance && Math.Abs(dy - height) <= tolerance ||
+                      dy <= tolerance && Math.Abs(dx - width) <= tolerance)) return false;
+                // Each corner must be distinct. This rejects retraced edges.
+                for (int j = 0; j < i; j++)
+                    if (a.DistanceTo(points[j]) <= tolerance) return false;
+            }
+            return true;
+        }
+
+        private static void WriteFrame(StreamWriter writer, Entity entity, string kind, string name, Extents3d bounds, string units)
+        {
+            writer.WriteLine(String.Format(CultureInfo.InvariantCulture,
+                "FRAME\t{0}\t{1}\t{2}\t{3:R}\t{4:R}\t{5:R}\t{6:R}\t{7}",
+                entity.Handle, kind, Encode(name), bounds.MinPoint.X, bounds.MinPoint.Y,
+                bounds.MaxPoint.X, bounds.MaxPoint.Y, units));
         }
 
         [LispFunction("CDRP_XREF_CHECK_SIZE")]

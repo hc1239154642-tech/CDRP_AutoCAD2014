@@ -86,6 +86,9 @@
   </div>
   <p class="hint" id="quickPlotStatus" role="status"></p>
   <div id="nativePlotResults"></div>
+  <h3>模型空间图框识别</h3>
+  <p class="hint">统一扫描会识别轴向矩形，以及块或外参中的矩形轮廓。此处核对位置和图幅，当前 PDF 按布局输出。</p>
+  <div id="modelFrameResults"></div>
   <h3>AutoCAD 2018 Windows x64 · 图框打印与智能截屏</h3>
   <button onclick="downloadM06(true)">下载批量打印与智能截屏插件</button>
   <p class="hint">在 AutoCAD 2018 图形界面用 APPLOAD 加载后运行 CDRP_M06_ADVANCED 打开批量打印面板。PLDY 通用打印，TKDY 图框打印，PPP / JPJP 智能截屏。</p>
@@ -316,6 +319,33 @@ function updateQuickPlot(){
   $('quickPlotPaper').disabled=busy;
   $('quickPlotStyle').disabled=busy;
 }
+function renderModelFrames(){
+  const root=$('modelFrameResults');
+  const open=openDrawings(root);
+  root.replaceChildren();
+  const inspected=new Map((lastState.previews||[]).filter(item=>item.status!=='SCAN_FAILED').map(item=>[item.source,item]));
+  for(const row of lastState.results||[]){
+    if(row.status==='XREF_LOAD_VERIFIED'&&row.output)inspected.set(row.output,row);
+  }
+  const rows=quickPlotPaths().map(path=>[path,inspected.get(path)]);
+  for(const [path,item] of rows){
+    const frames=item?.model_frames||[];
+    const card=node('details',undefined,'preview-card drawing-card');
+    card.dataset.source=path;card.open=open.has(path);
+    const status=item?frames.length+' 个候选':'请扫描此 DWG';
+    card.append(node('summary',drawingName(path)+' · '+status));
+    if(item?.frame_error)card.append(node('p','识别未完整：'+item.frame_error,'hint warning'));
+    if(item&&!frames.length)card.append(node('p','未找到可用的轴向矩形轮廓。','hint'));
+    for(const frame of frames){
+      const kind={POLYLINE:'闭合多段线',BLOCK:'图框块',XREF:'外参'}[frame.kind];
+      const round=n=>String(Number(n.toFixed(3)));
+      const width=round(frame.max_x-frame.min_x),height=round(frame.max_y-frame.min_y);
+      card.append(node('p',[kind,frame.name,frame.handle,width+' × '+height+' 图纸单位',
+        frame.paper||'图幅待确认','左下角 '+round(frame.min_x)+', '+round(frame.min_y)].filter(Boolean).join(' · '),'hint'));
+    }
+    root.append(card);
+  }
+}
 function renderQuickPlot(){
   const list=$('quickPlotFiles'), chosen=quickPlotSelected[$('quickPlotSource').value];
   const visible=quickPlotMatches();
@@ -329,7 +359,7 @@ function renderQuickPlot(){
     label.title=path;
     const box=node('input');
     box.type='checkbox';box.checked=chosen.has(path);
-    box.onchange=()=>{box.checked?chosen.add(path):chosen.delete(path);updateQuickPlot()};
+    box.onchange=()=>{box.checked?chosen.add(path):chosen.delete(path);updateQuickPlot();renderModelFrames()};
     label.append(box,node('span',drawingName(path),'path'));
     const info=drawingInfo.get(path);
     if(info?.plot_style_mode)label.append(node('span',(info.plot_layouts?.length||0)+' 个布局 · '+info.plot_style_mode.toUpperCase(),'hint'));
@@ -337,7 +367,7 @@ function renderQuickPlot(){
   }
   if(!visible.length)list.append(node('p','没有匹配的图纸','hint'));
   if(visible.length>500)list.append(node('p','显示前 500 张；批量勾选适用于全部筛选结果。','hint'));
-  updateQuickPlot();
+  updateQuickPlot();renderModelFrames();
 }
 function selectQuickPlotMatches(on){
   const chosen=quickPlotSelected[$('quickPlotSource').value];
