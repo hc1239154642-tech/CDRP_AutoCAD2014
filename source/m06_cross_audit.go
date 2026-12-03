@@ -18,41 +18,41 @@ const m06CrossProtocol = "CDRP_M06_CROSS_AUDIT_V1"
 
 type M06CrossRequest struct {
 	M06FusionOptions
-	OutputDir string \`json:"output_dir"\`
+	OutputDir string `json:"output_dir"`
 }
 type M06CrossReceipt struct {
-	Source              string  \`json:"source"\`
-	SourceSHA256        string  \`json:"source_sha256"\`
-	FrameHandle         string  \`json:"frame_handle"\`
-	CandidateNo         int     \`json:"candidate_no"\`
-	FilenameStem        string  \`json:"filename_stem"\`
-	ExpectedPaper       string  \`json:"expected_paper"\`
-	ExpectedOrientation string  \`json:"expected_orientation"\`
-	ExpectedWindow      *L5Rect \`json:"expected_window,omitempty"\`
-	PDFFile             string  \`json:"pdf_file"\`
-	PDFSHA256           string  \`json:"pdf_sha256,omitempty"\`
-	PDFBytes            int64   \`json:"pdf_bytes,omitempty"\`
-	PDFPages            int     \`json:"pdf_pages"\`
-	StructureChecked    bool    \`json:"structure_checked"\`
-	SourceHashMatches   bool    \`json:"source_hash_matches"\`
-	PaperMatches        bool    \`json:"paper_matches"\`
-	Status              string  \`json:"status"\`
-	Blockers            []string \`json:"blockers"\`
-	HumanVisualApproved bool    \`json:"human_visual_approved"\`
-	CadWindowVerified   bool    \`json:"cad_window_verified"\`
-	XrefFoundAtVerified bool    \`json:"xref_found_at_verified"\`
+	Source              string  `json:"source"`
+	SourceSHA256        string  `json:"source_sha256"`
+	FrameHandle         string  `json:"frame_handle"`
+	CandidateNo         int     `json:"candidate_no"`
+	FilenameStem        string  `json:"filename_stem"`
+	ExpectedPaper       string  `json:"expected_paper"`
+	ExpectedOrientation string  `json:"expected_orientation"`
+	ExpectedWindow      *L5Rect `json:"expected_window,omitempty"`
+	PDFFile             string  `json:"pdf_file"`
+	PDFSHA256           string  `json:"pdf_sha256,omitempty"`
+	PDFBytes            int64   `json:"pdf_bytes,omitempty"`
+	PDFPages            int     `json:"pdf_pages"`
+	StructureChecked    bool    `json:"structure_checked"`
+	SourceHashMatches   bool    `json:"source_hash_matches"`
+	PaperMatches        bool    `json:"paper_matches"`
+	Status              string  `json:"status"`
+	Blockers            []string `json:"blockers"`
+	HumanVisualApproved bool    `json:"human_visual_approved"`
+	CadWindowVerified   bool    `json:"cad_window_verified"`
+	XrefFoundAtVerified bool    `json:"xref_found_at_verified"`
 }
 type M06CrossReport struct {
-	Protocol         string            \`json:"protocol"\`
-	Mode             string            \`json:"mode"\`
-	ManifestSHA256   string            \`json:"manifest_sha256"\`
-	Total            int               \`json:"total"\`
-	StructuralPass   int               \`json:"structural_pass"\`
-	MissingOrInvalid int               \`json:"missing_or_invalid"\`
-	PrintCalls       int               \`json:"print_calls"\`
-	Approved         int               \`json:"approved"\`
-	Queue            []M06CrossReceipt \`json:"queue"\`
-	Status           string            \`json:"status"\`
+	Protocol         string            `json:"protocol"`
+	Mode             string            `json:"mode"`
+	ManifestSHA256   string            `json:"manifest_sha256"`
+	Total            int               `json:"total"`
+	StructuralPass   int               `json:"structural_pass"`
+	MissingOrInvalid int               `json:"missing_or_invalid"`
+	PrintCalls       int               `json:"print_calls"`
+	Approved         int               `json:"approved"`
+	Queue            []M06CrossReceipt `json:"queue"`
+	Status           string            `json:"status"`
 }
 
 func m06ManifestHash(manifest M06FusionManifest) string {
