@@ -3,7 +3,7 @@
 .SYNOPSIS
   Build a single Windows x64 CDRP executable with the offline PDF worker embedded.
 .DESCRIPTION
-  Requires Windows x64, Go, Python 3 x64 and network access for pinned build dependencies.
+  Requires Windows x64, Git, Go, Python 3 x64 and network access for pinned build dependencies.
   The target computer does not need Python when the produced EXE embeds a valid worker.
   PyMuPDF is AGPLv3 or commercially licensed. Resolve distribution licensing first.
 #>
@@ -11,6 +11,7 @@
 param(
     [string] $PythonCommand = 'py',
     [string] $GoExecutable = '',
+    [string] $BuildId = '',
     [switch] $KeepBuildEnvironment
 )
 Set-StrictMode -Version Latest
@@ -24,9 +25,25 @@ function Check-PE([string] $Path, [long] $MinimumBytes) {
     $item = Get-Item -LiteralPath $Path
     if ($item.Length -lt $MinimumBytes) { throw "File too small to be a usable PE: $Path ($($item.Length) bytes)" }
     $stream = [IO.File]::OpenRead($Path)
+    $reader = New-Object System.IO.BinaryReader($stream)
     try {
-        if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw "MZ signature missing: $Path" }
-    } finally { $stream.Dispose() }
+        if ($reader.ReadUInt16() -ne 0x5A4D) { throw "MZ signature missing: $Path" }
+        $stream.Position = 0x3c
+        $peOffset = $reader.ReadInt32()
+        if ($peOffset -lt 0x40 -or $peOffset -gt ($stream.Length - 26)) {
+            throw "Invalid PE header offset: $Path"
+        }
+        $stream.Position = $peOffset
+        if ($reader.ReadUInt32() -ne 0x00004550) { throw "PE signature missing: $Path" }
+        $machine = $reader.ReadUInt16()
+        if ($machine -ne 0x8664) { throw "PE machine is not AMD64 (0x8664): $Path" }
+        $stream.Position = $peOffset + 24
+        $optionalMagic = $reader.ReadUInt16()
+        if ($optionalMagic -ne 0x020b) { throw "PE optional header is not PE32+ x64: $Path" }
+    } finally {
+        $reader.Dispose()
+        $stream.Dispose()
+    }
 }
 function Get-SHA256([string] $Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -38,6 +55,9 @@ if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Plat
 $root = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $root 'source'
 $script = Join-Path $src 'm06_pdf_pipeline.py'
+$fieldChecklist = Join-Path $root 'docs\R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md'
+$evidenceCollector = Join-Path $root 'tools\collect_r3_field_evidence.ps1'
+$l5HostAcceptance = Join-Path $root 'tools\run_l5_host_acceptance.ps1'
 $build = Join-Path $root '.build_portable'
 $fixture = Join-Path $build 'a4_fixture.pdf'
 $upperUI = Join-Path $src 'UI_index.html'
@@ -47,19 +67,48 @@ $venv = Join-Path $build 'venv'
 $dist = Join-Path $build 'worker_dist'
 $work = Join-Path $build 'pyinstaller_work'
 $spec = Join-Path $build 'pyinstaller_spec'
-$release = Join-Path $root 'release'
+if ([string]::IsNullOrWhiteSpace($BuildId)) {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) {
+        $candidateId = (& $git.Source -C $root rev-parse --short HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $candidateId -match '^[0-9a-fA-F]{7,40}$') { $BuildId = $candidateId }
+    }
+    if ([string]::IsNullOrWhiteSpace($BuildId)) { $BuildId = Get-Date -Format 'yyyyMMdd_HHmmss' }
+}
+if ($BuildId -notmatch '^[A-Za-z0-9._-]{4,64}$') { throw 'BuildId must contain 4-64 safe filename characters.' }
+$gitCommand = Get-Command git -ErrorAction Stop
+$headCommit = (& $gitCommand.Source -C $root rev-parse HEAD 2>$null | Out-String).Trim()
+if ($LASTEXITCODE -ne 0 -or $headCommit -notmatch '^[0-9a-fA-F]{40}$') {
+    throw 'Git HEAD is unavailable; cannot create a traceable portable test package.'
+}
+if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$' -and $env:GITHUB_SHA -ine $headCommit) {
+    throw 'Checked-out Git HEAD differs from GITHUB_SHA; refusing to build the wrong source tree.'
+}
+& $gitCommand.Source -C $root diff --quiet HEAD --
+if ($LASTEXITCODE -ne 0) { throw 'Tracked source tree is dirty; commit or revert changes before building.' }
+$untrackedInputs = @(& $gitCommand.Source -C $root ls-files --others --exclude-standard -- source tools docs)
+if ($LASTEXITCODE -ne 0) { throw 'Unable to verify untracked build/test inputs.' }
+if ($untrackedInputs.Count -gt 0) { throw "Untracked source/build/test inputs exist; refusing an incomplete provenance build: $($untrackedInputs -join ', ')" }
+$sourceCommit = $headCommit
+$releaseRoot = Join-Path $root 'release'
+$release = Join-Path $releaseRoot ('R3_' + $BuildId)
 $worker = Join-Path $dist 'cdrp_pdf_worker.exe'
 $hostExe = Join-Path $release 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe'
 $manifestPath = Join-Path $release 'PORTABLE_BUILD_MANIFEST.json'
 $originalWorker = [IO.File]::ReadAllBytes($workerTarget)
+$originalWorkerHash = Get-SHA256 $workerTarget
 $workerInstalled = $false
 $oldPath = $env:PATH
 $oldBundledOnly = $env:CDRP_PDF_BUNDLED_ONLY
 $oldGOOS = $env:GOOS
 $oldGOARCH = $env:GOARCH
 $oldCGO = $env:CGO_ENABLED
+$buildLock = $null
 
 if (-not (Test-Path -LiteralPath $script)) { throw "Missing PDF pipeline: $script" }
+foreach ($testAsset in @($fieldChecklist, $evidenceCollector, $l5HostAcceptance)) {
+    if (-not (Test-Path -LiteralPath $testAsset -PathType Leaf)) { throw "Missing first-round field-test asset: $testAsset" }
+}
 if (-not (Test-Path -LiteralPath $upperUI) -or -not (Test-Path -LiteralPath $lowerUI)) { throw 'Missing UI source copy.' }
 $upperBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($upperUI))
 $lowerBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($lowerUI))
@@ -73,9 +122,14 @@ if (-not (Test-Path -LiteralPath $GoExecutable -PathType Leaf)) { throw "Go comp
 & $GoExecutable version
 Assert-OK 'Go compiler preflight'
 
-New-Item -ItemType Directory -Force $build, $dist, $work, $spec, $release | Out-Null
-foreach ($old in @($hostExe, $manifestPath)) {
-    if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
+New-Item -ItemType Directory -Force $build, $dist, $work, $spec, $releaseRoot | Out-Null
+if (Test-Path -LiteralPath $release) { throw "Release directory already exists; choose a new BuildId to preserve previous artifacts: $release" }
+New-Item -ItemType Directory -Path $release | Out-Null
+$buildLockPath = Join-Path $build 'portable-build.lock'
+try {
+    $buildLock = [IO.File]::Open($buildLockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+} catch {
+    throw 'Another portable build is already using the shared worker/build workspace.'
 }
 
 try {
@@ -104,9 +158,16 @@ try {
     Check-PE $worker 131072
 
     Write-Host '[4/7] Smoke-test worker on a real PDF fixture'
-    $jsonLines = & $worker verify $fixture --expected-paper A4 --expected-pages 1 2>&1
+    $workerStdout = Join-Path $build 'worker-smoke.stdout.json'
+    $workerStderr = Join-Path $build 'worker-smoke.stderr.txt'
+    foreach ($smokeFile in @($workerStdout, $workerStderr)) {
+        if (Test-Path -LiteralPath $smokeFile) { Remove-Item -LiteralPath $smokeFile -Force }
+    }
+    & $worker verify $fixture --expected-paper A4 --expected-pages 1 1> $workerStdout 2> $workerStderr
     Assert-OK 'Standalone worker PDF verify'
-    $workerResult = ($jsonLines -join [Environment]::NewLine) | ConvertFrom-Json
+    if (-not (Test-Path -LiteralPath $workerStdout -PathType Leaf)) { throw 'Worker stdout JSON was not captured.' }
+    $workerJson = [IO.File]::ReadAllText($workerStdout)
+    $workerResult = $workerJson | ConvertFrom-Json
     if ($workerResult.status -ne 'STRUCTURE_CHECKED_VISUAL_UNVERIFIED' -or $workerResult.pages -ne 1) {
         throw 'Standalone worker returned an unexpected result contract.'
     }
@@ -119,8 +180,11 @@ try {
     try {
         $gofmtCommand = Get-Command gofmt -ErrorAction Stop
         $goFiles = @(Get-ChildItem -LiteralPath $src -Filter '*.go' -File | ForEach-Object { $_.FullName })
-        & $gofmtCommand.Source -w $goFiles
-        Assert-OK 'gofmt source formatting'
+        $unformatted = @(& $gofmtCommand.Source -l $goFiles)
+        Assert-OK 'gofmt inspection'
+        if ($unformatted.Count -gt 0) {
+            throw "Go source is not gofmt-clean; build must not modify source files: $($unformatted -join ', ')"
+        }
         $env:PATH = (Join-Path $venv 'Scripts') + ';' + $env:PATH
         $env:CDRP_PDF_BUNDLED_ONLY = '1'
         Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
@@ -175,6 +239,15 @@ try {
         go_tests_with_embedded_worker = 'PASS'
         autocad_2014_real_plot = 'NOT RUN'
         pdf_visual_acceptance = 'NOT APPROVED'
+        build_id = $BuildId
+        source_commit_sha = $sourceCommit.ToLowerInvariant()
+        pdf_pipeline_sha256 = (Get-SHA256 $script)
+        field_test_checklist_sha256 = (Get-SHA256 $fieldChecklist)
+        field_evidence_collector_sha256 = (Get-SHA256 $evidenceCollector)
+        l5_host_acceptance_sha256 = (Get-SHA256 $l5HostAcceptance)
+        worker_pe_machine = 'AMD64 / PE32+'
+        host_pe_machine = 'AMD64 / PE32+'
+        distribution_gate = 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW'
         licensing = 'PyMuPDF AGPLv3 or commercial; distribution requires license compliance review.'
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
@@ -185,15 +258,26 @@ try {
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force }
     throw
 } finally {
-    $env:PATH = $oldPath
-    if ($null -eq $oldBundledOnly) { Remove-Item Env:CDRP_PDF_BUNDLED_ONLY -ErrorAction SilentlyContinue } else { $env:CDRP_PDF_BUNDLED_ONLY = $oldBundledOnly }
-    if ($null -eq $oldGOOS) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $oldGOOS }
-    if ($null -eq $oldGOARCH) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $oldGOARCH }
-    if ($null -eq $oldCGO) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCGO }
-    if ($workerInstalled) {
-        [IO.File]::WriteAllBytes($workerTarget, $originalWorker)
-    }
-    if (-not $KeepBuildEnvironment -and (Test-Path -LiteralPath $venv)) {
-        Remove-Item -LiteralPath $venv -Recurse -Force
+    try {
+        if ($workerInstalled) {
+            [IO.File]::WriteAllBytes($workerTarget, $originalWorker)
+            if ((Get-SHA256 $workerTarget) -ne $originalWorkerHash) {
+                throw 'Original embedded PDF worker SHA-256 did not restore exactly.'
+            }
+        }
+    } catch {
+        if (Test-Path -LiteralPath $hostExe -PathType Leaf) { Remove-Item -LiteralPath $hostExe -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force -ErrorAction SilentlyContinue }
+        throw "Worker restoration failed; portable outputs invalidated: $($_.Exception.Message)"
+    } finally {
+        $env:PATH = $oldPath
+        if ($null -eq $oldBundledOnly) { Remove-Item Env:CDRP_PDF_BUNDLED_ONLY -ErrorAction SilentlyContinue } else { $env:CDRP_PDF_BUNDLED_ONLY = $oldBundledOnly }
+        if ($null -eq $oldGOOS) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $oldGOOS }
+        if ($null -eq $oldGOARCH) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $oldGOARCH }
+        if ($null -eq $oldCGO) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCGO }
+        if (-not $KeepBuildEnvironment -and (Test-Path -LiteralPath $venv)) {
+            Remove-Item -LiteralPath $venv -Recurse -Force
+        }
+        if ($buildLock) { $buildLock.Dispose(); $buildLock = $null }
     }
 }

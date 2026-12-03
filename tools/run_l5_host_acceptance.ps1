@@ -11,7 +11,8 @@
 param(
     [Parameter(Mandatory = $true)][string] $DwgPath,
     [Parameter(Mandatory = $true)][string] $AccoreConsolePath,
-    [string] $LispPath = ''
+    [string] $LispPath = '',
+    [ValidateRange(30, 600)][int] $TimeoutSeconds = 120
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -67,9 +68,12 @@ $stderr = Join-Path $logs 'console.stderr.txt'
 $reportCopy = Join-Path $logs 'l5_measure.tsv'
 $summaryPath = Join-Path $logs 'acceptance.json'
 $before = Get-SHA256 $dwg
+$consoleSha256 = Get-SHA256 $console
+$lispSha256 = Get-SHA256 $lisp
 $snapshotBefore = ''
 $snapshotAfter = ''
 $exitCode = $null
+$consolePid = $null
 $accepted = $false
 $counts = @{}
 $acadver = ''
@@ -83,11 +87,18 @@ try {
     $jobText = '(load ' + (ConvertTo-LispString $lisp) + ')' + [Environment]::NewLine +
         '(cdrp:l5-run "MEASURE" ' + (ConvertTo-LispString $report) + " '() '() '())" + [Environment]::NewLine
     [IO.File]::WriteAllText($job, $jobText, $encoding)
-    $scrText = '(load ' + (ConvertTo-LispString $job) + ')' + [Environment]::NewLine + '_.QUIT' + [Environment]::NewLine + '_Y' + [Environment]::NewLine
+    $scrText = '(load ' + (ConvertTo-LispString $job) + ')' + [Environment]::NewLine + '_.QUIT' + [Environment]::NewLine
     [IO.File]::WriteAllText($scr, $scrText, $encoding)
 
     $arguments = '/i ' + (Quote-ProcessArgument $snapshot) + ' /s ' + (Quote-ProcessArgument $scr) + ' /readonly'
-    $process = Start-Process -FilePath $console -ArgumentList $arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $process = Start-Process -FilePath $console -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $consolePid = $process.Id
+    if (-not $process.WaitForExit($TimeoutSeconds * 1000)) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        try { $process.WaitForExit(10000) | Out-Null } catch { }
+        throw "AutoCAD Core Console timed out after $TimeoutSeconds seconds; disposable snapshot will not be accepted."
+    }
+    $process.Refresh()
     $exitCode = $process.ExitCode
     if ($exitCode -ne 0) { throw "AutoCAD Core Console exit code: $exitCode" }
     $snapshotAfter = Get-SHA256 $snapshot
@@ -131,6 +142,12 @@ try {
         if ($actualCounts.ContainsKey($record)) { $actualCounts[$record]++ }
     }
     if ($unitRecords -ne 1) { throw 'L5 UNITS record missing or duplicated.' }
+    $unitLine = $lines | Where-Object { $_.StartsWith('UNITS' + [char]9) } | Select-Object -First 1
+    $unitParts = $unitLine.Split([char]9)
+    $actualUnits = if ($unitParts.Count -gt 1) { $unitParts[1] } else { 'MISSING' }
+    if ($unitParts.Count -lt 3 -or $actualUnits -ne '4') {
+        throw "L5 smoke test requires INSUNITS=4 (millimetres); actual value: $actualUnits"
+    }
     foreach ($key in @('BLOCK', 'INSERT', 'TEXT', 'XREF')) {
         if ($actualCounts[$key] -ne $counts[$key]) { throw "L5 $key record count does not match COUNTS." }
     }
@@ -159,6 +176,10 @@ try {
         snapshot_sha256_after = $snapshotAfter
         snapshot_bytes_unchanged = ($snapshotAfter -eq $snapshotBefore)
         autocad_core_console = $console
+        autocad_core_console_sha256 = $consoleSha256
+        l5_lisp_sha256 = $lispSha256
+        console_pid = $consolePid
+        timeout_seconds = $TimeoutSeconds
         acadver = $acadver
         process_exit_code = $exitCode
         counts = $counts
