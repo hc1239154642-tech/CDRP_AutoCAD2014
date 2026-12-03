@@ -58,6 +58,8 @@ $stderr = Join-Path $logs 'console.stderr.txt'
 $reportCopy = Join-Path $logs 'l5_measure.tsv'
 $summaryPath = Join-Path $logs 'acceptance.json'
 $before = Get-SHA256 $dwg
+$snapshotBefore = ''
+$snapshotAfter = ''
 $exitCode = $null
 $accepted = $false
 $counts = @{}
@@ -66,7 +68,8 @@ $errorText = ''
 
 try {
     [IO.File]::Copy($dwg, $snapshot, $false)
-    if ((Get-SHA256 $snapshot) -ne $before) { throw 'Disposable snapshot bytes differ from original DWG.' }
+    $snapshotBefore = Get-SHA256 $snapshot
+    if ($snapshotBefore -ne $before) { throw 'Disposable snapshot bytes differ from original DWG.' }
 
     $jobText = '(load ' + (ConvertTo-LispString $lisp) + ')' + [Environment]::NewLine +
         '(cdrp:l5-run "MEASURE" ' + (ConvertTo-LispString $report) + " '() '() '())" + [Environment]::NewLine
@@ -78,6 +81,8 @@ try {
     $process = Start-Process -FilePath $console -ArgumentList $arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     $exitCode = $process.ExitCode
     if ($exitCode -ne 0) { throw "AutoCAD Core Console exit code: $exitCode" }
+    $snapshotAfter = Get-SHA256 $snapshot
+    if ($snapshotAfter -ne $snapshotBefore) { throw 'AutoCAD /readonly changed the disposable DWG snapshot.' }
     if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'L5 report was not generated.' }
     [IO.File]::Copy($report, $reportCopy, $true)
 
@@ -114,13 +119,19 @@ try {
 } finally {
     $after = ''
     try { $after = Get-SHA256 $dwg } catch { }
+    if ([string]::IsNullOrWhiteSpace($snapshotAfter) -and (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
+        try { $snapshotAfter = Get-SHA256 $snapshot } catch { }
+    }
     $summary = [ordered]@{
         protocol = 'CDRP_L5_HOST_ACCEPTANCE_V1'
-        accepted = $accepted -and ($after -eq $before)
+        accepted = $accepted -and ($after -eq $before) -and ($snapshotAfter -eq $snapshotBefore)
         source_dwg = $dwg
         source_sha256_before = $before
         source_sha256_after = $after
         original_bytes_unchanged = ($after -eq $before)
+        snapshot_sha256_before = $snapshotBefore
+        snapshot_sha256_after = $snapshotAfter
+        snapshot_bytes_unchanged = ($snapshotAfter -eq $snapshotBefore)
         autocad_core_console = $console
         acadver = $acadver
         process_exit_code = $exitCode
