@@ -94,6 +94,7 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("host_sha256", PACKAGE)
         self.assertIn("host_bytes", PACKAGE)
         self.assertIn("ZipFile]::OpenRead", PACKAGE)
+        self.assertIn("$zipTemp = $zipPath + '.partial.zip'", PACKAGE)
         self.assertIn("R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md", PACKAGE)
         self.assertIn("collect_r3_field_evidence.ps1", PACKAGE)
         self.assertIn("run_l5_host_acceptance.ps1", PACKAGE)
