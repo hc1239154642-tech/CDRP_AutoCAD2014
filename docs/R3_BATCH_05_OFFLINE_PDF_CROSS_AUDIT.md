@@ -125,7 +125,7 @@ The script has not been executed here: this runtime is not Windows x64 and has n
 - Final source/tool/CI identity manifest: docs/source-manifest-r3-batch05-lockguard-20261203.json
 - Manifest source commit: d10d033e5685035a6b00731517ff3a4c44414b3c
 - The subsequent manifest-only commit advances the branch but does not change the pinned source/tool/CI blobs.
-- Latest push and pull-request CI jobs (run IDs 47033055581 and 47033055597) both failed before allocating a runner: runner_id=0, empty runner_name, zero steps. Runner smoke run 47033055597 failed the same way. This is an infrastructure gate; no code test was executed.
+- Latest push CI run 47033055581, pull-request CI run 47033044819 and runner-smoke run 47033055597 all failed before allocating a runner: runner_id=0, empty runner_name, zero steps. This is an infrastructure gate; no code test was executed.
 - The Windows portable build script is committed but has not been run on Windows. No EXE, installer or release ZIP is claimed.
 
 
