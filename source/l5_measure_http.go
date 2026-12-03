@@ -96,6 +96,10 @@ func (a *AppServer) apiL5Measure(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, "L5 只读测量返回了越权能力标志；结果已拒绝")
 		return
 	}
+	if current, hashErr := shaFile(file); hashErr != nil || current != audit.SourceSHA256 {
+		jsonError(w, http.StatusConflict, "测量完成后原 DWG 已变化或无法复核；本次测量证据已丢弃")
+		return
+	}
 	a.mu.Lock()
 	if a.l5Audits == nil {
 		a.l5Audits = map[string]L5MeasureAudit{}
