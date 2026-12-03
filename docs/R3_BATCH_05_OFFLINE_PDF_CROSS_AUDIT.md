@@ -127,3 +127,18 @@ The script has not been executed here: this runtime is not Windows x64 and has n
 - The subsequent manifest-only commit advances the branch but does not change the pinned source/tool/CI blobs.
 - Latest push and pull-request CI jobs (run IDs 47031806995 and 47031812954) both failed before allocating a runner: runner_id=0, empty runner_name, zero steps. This is an infrastructure gate; no code test was executed.
 - The Windows portable build script is committed but has not been run on Windows. No EXE, installer or release ZIP is claimed.
+
+
+## 11. AutoCAD 2014 L5 host acceptance harness
+
+Added tools/run_l5_host_acceptance.ps1. On the user's Windows CAD workstation it:
+
+- requires Windows ANSI code page 936 and an explicitly selected accoreconsole.exe;
+- copies the selected DWG to a unique sibling snapshot so relative paths remain in the same folder;
+- confirms snapshot bytes match the original before launch;
+- runs the L5 probe with AutoCAD 2014 /readonly;
+- checks ACADVER 19.1, snapshot DWG name, protocol records, UNITS, per-record COUNTS, final RESULT MEASURED and absence of ERROR records;
+- verifies both original DWG and disposable snapshot SHA-256 values remain unchanged;
+- saves JSON, TSV and console logs under %LOCALAPPDATA%\\CDRP2014\\host_acceptance.
+
+This harness has not been executed because no AutoCAD 2014 host is available in this runtime. It is an evidence-gathering tool for the actual Windows workstation, not a claim of host acceptance.
