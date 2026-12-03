@@ -101,3 +101,10 @@ The user designates Software Development & Adversarial Audit Skill v1.8.2 as fin
 3. **Build and host acceptance:** fresh local Go/race/vet and Windows cross-build passed for FIX5; Python PDF suite blocked by missing ReportLab; CI runner unavailable; AutoCAD 2014/2018 and actual PDF/PNG output remain NOT_TESTED. No Stable/release claim is permitted.
 
 Review classification: `SELF_REVIEW`; no independent Agent was invoked. The remaining critical task is semantic integration of FIX5 modules and R2-only assets into the canonical tree, followed by a clean integrated-tree test run.
+
+
+## Batch 02 verification correction — 2026-12-03
+
+The earlier note that the Python PDF test suite was blocked by missing ReportLab is superseded by a fresh execution against the extracted FIX5 source. The actual suite is `python -m unittest discover -s tests -v`: **6 tests PASS** in the current runtime. ReportLab is not required by these six tests. This remains candidate-local evidence and does not prove the portable PyInstaller worker or integrated R2/FIX5 build.
+
+The FIX5 race suite was also rerun independently in this batch and passed: `go test -race -count=1 -timeout=150s ./...`. The current Batch 02 ledger records the full fresh command list and exact source conflict matrix.
