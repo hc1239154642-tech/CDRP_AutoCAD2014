@@ -29,7 +29,7 @@ class R3ContractTests(unittest.TestCase):
             "m06_fusion_http.go": "a.busy = true\ndefer func()\nshaFile(audit.Source)\nm06BuildManifest\ncheckNoDWGLock(audit.Source)",
             "m06_cross_audit.go": "func m06CrossAudit\nm06PDFInfo\nCAD_PDF_PROVENANCE_UNVERIFIED\nHumanVisualApproved: false\nCadWindowVerified: false\nXrefFoundAtVerified: false\nPrintCalls: 0\nApproved: 0",
             "m06_cross_http.go": "a.busy = true\ncontext.WithTimeout\nm06CrossAudit\nshaFile(audit.Source)\ncheckNoDWGLock(audit.Source)",
-            "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nm06ValidatePDFRequest\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker",
+            "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker\nfunc (a *AppServer) apiM06PDFProcess\nm06ValidatePDFRequest(req)\na.mu.Lock()\na.busy = true\na.mu.Unlock()\ndefer func()",
             "m06_pdf_pipeline.py": '"A2+0.5": (420, 891)\nos.link\ncad_window_verified\nprint_quality_accepted',
             "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
             "m06_pdf_post_test.go": "test",

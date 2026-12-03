@@ -137,7 +137,56 @@ func TestM06PDFProcessAPIRejectsMethodAndMalformedRequest(t *testing.T) {
 	post.Header.Set("X-CDRP-Key", "secret")
 	res = httptest.NewRecorder()
 	app.route().ServeHTTP(res, post)
-	if res.Code != 422 { t.Fatalf("malformed PDF input not rejected: %d %s", res.Code, res.Body.String()) }
+	if res.Code != 400 { t.Fatalf("malformed PDF input not rejected: %d %s", res.Code, res.Body.String()) }
 	var obj map[string]any
 	if json.Unmarshal(res.Body.Bytes(), &obj) != nil { t.Fatal("invalid JSON error response") }
+}
+
+
+func TestM06PDFProcessReservesSharedBusyGate(t *testing.T) {
+	app := newAppServer("secret", "")
+	app.mu.Lock()
+	app.busy = true
+	app.mu.Unlock()
+
+	folder := filepath.Join(t.TempDir(), "missing")
+	payload, err := json.Marshal(M06PDFRequest{Action: "verify", Folder: folder, Inputs: []string{"existing.pdf"}})
+	if err != nil { t.Fatal(err) }
+	body := strings.NewReader(string(payload))
+	req := httptest.NewRequest("POST", "/api/m06-pdf-process", body)
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+
+	if res.Code != 409 {
+		t.Fatalf("PDF post-process overlapped an active task: %d %s", res.Code, res.Body.String())
+	}
+	app.mu.Lock()
+	busy := app.busy
+	app.mu.Unlock()
+	if !busy {
+		t.Fatal("PDF post-process cleared another task's busy flag")
+	}
+}
+
+func TestM06PDFProcessReleasesBusyGateAfterRejectedPath(t *testing.T) {
+	app := newAppServer("secret", "")
+	folder := filepath.Join(t.TempDir(), "missing")
+	payload, err := json.Marshal(M06PDFRequest{Action: "verify", Folder: folder, Inputs: []string{"existing.pdf"}})
+	if err != nil { t.Fatal(err) }
+	body := strings.NewReader(string(payload))
+	req := httptest.NewRequest("POST", "/api/m06-pdf-process", body)
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+
+	if res.Code != 422 {
+		t.Fatalf("missing PDF folder was not rejected: %d %s", res.Code, res.Body.String())
+	}
+	app.mu.Lock()
+	busy := app.busy
+	app.mu.Unlock()
+	if busy {
+		t.Fatal("PDF post-process leaked shared busy gate after failure")
+	}
 }

@@ -1,0 +1,85 @@
+name: CDRP R3 Windows x64 Portable Build
+
+on:
+  pull_request:
+    branches:
+      - dev/r3-source-reconciliation
+    paths:
+      - 'source/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'docs/**'
+      - '.github/workflows/windows-portable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cdrp-r3-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-portable:
+    name: Build and self-test Windows x64 portable package
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact PR merge ref / selected branch
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: source/go.mod
+          cache: true
+          cache-dependency-path: source/go.sum
+
+      - name: Set up Python x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Parse PowerShell test and build entrypoints
+        shell: powershell
+        run: |
+          $scripts = @(
+            'tools/build_windows_portable.ps1',
+            'tools/collect_r3_field_evidence.ps1',
+            'tools/run_l5_host_acceptance.ps1'
+          )
+          foreach ($scriptPath in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath), [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Error
+              throw "PowerShell syntax errors in $scriptPath"
+            }
+          }
+      - name: Build, test and verify embedded worker
+        shell: powershell
+        run: |
+          $buildId = "ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
+          ./tools/build_windows_portable.ps1 -PythonCommand python -BuildId $buildId
+          if ($LASTEXITCODE -ne 0) { throw "Portable build failed: $LASTEXITCODE" }
+          $release = "release/R3_$buildId"
+          if (-not (Test-Path "$release/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe")) { throw "Missing host EXE" }
+          if (-not (Test-Path "$release/PORTABLE_BUILD_MANIFEST.json")) { throw "Missing build manifest" }
+          if (-not (Test-Path "docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md")) { throw "Missing field-test checklist" }
+          if (-not (Test-Path "tools/collect_r3_field_evidence.ps1")) { throw "Missing evidence collector" }
+          if (-not (Test-Path "tools/run_l5_host_acceptance.ps1")) { throw "Missing L5 host test script" }
+
+      - name: Upload first-round Windows x64 test candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: CDRP-R3-Windows-x64-${{ github.run_id }}-a${{ github.run_attempt }}
+          path: |
+            release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe
+            release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/PORTABLE_BUILD_MANIFEST.json
+            docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md
+            tools/collect_r3_field_evidence.ps1
+            tools/run_l5_host_acceptance.ps1
+          if-no-files-found: error
+          retention-days: 14

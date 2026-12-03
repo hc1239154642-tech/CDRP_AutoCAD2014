@@ -84,6 +84,20 @@ def check(root: Path) -> list[str]:
                    "CDRP_PDF_BUNDLED_ONLY", "m06HasBundledWorker"):
         if marker not in pdfpost:
             errors.append(f"M06 PDF runner missing offline/bundled-only contract: {marker}")
+    handler_signature = "func (a *AppServer) apiM06PDFProcess"
+    if handler_signature not in pdfpost:
+        errors.append("M06 PDF process handler is missing")
+    pdf_handler = pdfpost.split(handler_signature, 1)[-1]
+    for marker in ("m06ValidatePDFRequest(req)", "a.mu.Lock()", "a.busy = true",
+                   "a.mu.Unlock()", "defer func()"):
+        if marker not in pdf_handler:
+            errors.append(f"M06 PDF process handler missing shared-gate contract: {marker}")
+    validation_pos = pdf_handler.find("m06ValidatePDFRequest(req)")
+    lock_pos = pdf_handler.find("a.mu.Lock()")
+    busy_pos = pdf_handler.find("a.busy = true")
+    defer_pos = pdf_handler.find("defer func()")
+    if not (0 <= validation_pos < lock_pos < busy_pos < defer_pos):
+        errors.append("M06 PDF request validation / gate reservation order is unsafe")
     for marker in ('"A2+0.5": (420, 891)', "os.link", "cad_window_verified", "print_quality_accepted"):
         if marker not in pdfscript:
             errors.append(f"Offline PDF pipeline missing A2+0.5/no-CAD-approval contract: {marker}")
