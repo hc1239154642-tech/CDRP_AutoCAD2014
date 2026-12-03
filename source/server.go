@@ -132,6 +132,7 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/l5-measure", a.apiL5Measure)
 	mux.HandleFunc("/api/m04-measured", a.apiM04Measured)
 	mux.HandleFunc("/api/m04-align-preview", a.apiM04AlignPreview)
+	mux.HandleFunc("/api/m06-fusion-plan", a.apiM06FusionPlan)
 	mux.HandleFunc("/api/exit", a.apiExit)
 	return mux
 }
