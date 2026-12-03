@@ -67,6 +67,10 @@ func (a *AppServer) apiM04AlignPreview(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 409, "源图/目标图均须先在本次程序会话中完成原生只读测量，并仍存在于导入清单")
 		return
 	}
+	if pathKey(source) == pathKey(target) {
+		jsonError(w, 400, "源图和目标图不能是同一张 DWG")
+		return
+	}
 	if req.SourceHandle == "" || req.TargetBlock == "" {
 		jsonError(w, 400, "缺少源 INSERT Handle 或目标块名")
 		return
