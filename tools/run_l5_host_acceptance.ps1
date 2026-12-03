@@ -95,6 +95,7 @@ try {
     }
     $acadver = $begin[3]
     if (-not $acadver.StartsWith('19.1')) { throw "AutoCAD version is not 2014 (ACADVER=$acadver)." }
+    if ($begin[4] -ne [IO.Path]::GetFileName($snapshot)) { throw 'L5 report DWG name does not match the disposable snapshot.' }
     if ($result.Count -lt 2 -or $result[0] -ne 'RESULT' -or $result[1] -ne 'MEASURED') {
         throw 'L5 report did not end with RESULT MEASURED.'
     }
@@ -110,6 +111,19 @@ try {
         INSERT = [int]$parts[2]
         TEXT = [int]$parts[3]
         XREF = [int]$parts[4]
+    }
+    $actualCounts = @{ BLOCK = 0; INSERT = 0; TEXT = 0; XREF = 0 }
+    $knownRecords = @('BEGIN', 'UNITS', 'BLOCK', 'INSERT', 'TEXT', 'XREF', 'COUNTS', 'RESULT')
+    $unitRecords = 0
+    foreach ($line in $lines) {
+        $record = $line.Split([char]9)[0]
+        if ($record -notin $knownRecords) { throw "Unknown L5 record type: $record" }
+        if ($record -eq 'UNITS') { $unitRecords++ }
+        if ($actualCounts.ContainsKey($record)) { $actualCounts[$record]++ }
+    }
+    if ($unitRecords -ne 1) { throw 'L5 UNITS record missing or duplicated.' }
+    foreach ($key in @('BLOCK', 'INSERT', 'TEXT', 'XREF')) {
+        if ($actualCounts[$key] -ne $counts[$key]) { throw "L5 $key record count does not match COUNTS." }
     }
     $after = Get-SHA256 $dwg
     if ($after -ne $before) { throw 'Original DWG SHA-256 changed during L5 host measurement.' }
