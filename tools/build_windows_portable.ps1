@@ -112,8 +112,8 @@ try {
     }
 
     Write-Host '[5/7] Temporarily embed worker; test and build the exact Go host'
-    [IO.File]::Copy($worker, $workerTarget, $true)
     $workerInstalled = $true
+    [IO.File]::Copy($worker, $workerTarget, $true)
     Check-PE $workerTarget 131072
     Push-Location $src
     try {
