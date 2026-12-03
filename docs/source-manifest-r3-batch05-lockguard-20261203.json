@@ -1,0 +1,276 @@
+{
+  "repo": "hc1239154642-tech/CDRP_AutoCAD2014",
+  "branch": "dev/r3-source-reconciliation",
+  "commit": "d10d033e5685035a6b00731517ff3a4c44414b3c",
+  "tree": "0b43233a69af48b06b8d7d62a04528c9fb0865c0",
+  "generated_at": "2026-12-03",
+  "scope": "All tracked source/**, tools/** and .github/workflows/** blobs at the recorded Batch 05 lock-guard commit. The branch's later docs-only commit does not change these blobs.",
+  "file_count": 53,
+  "entries": [
+    {
+      "path": ".github/workflows/cdrp-ci.yml",
+      "git_blob_sha": "fe934643bf28ce6e1c89844dc1ff5cb10da25e1d",
+      "size": 4183
+    },
+    {
+      "path": ".github/workflows/runner-smoke.yml",
+      "git_blob_sha": "363e7a063cdceeb4fb0d4feb53549dade30f66c8",
+      "size": 378
+    },
+    {
+      "path": "source/BUILD_WINDOWS.bat",
+      "git_blob_sha": "0f15de5af9faf75305ae9b8349025e2ef156dd3a",
+      "size": 627
+    },
+    {
+      "path": "source/UI_index.html",
+      "git_blob_sha": "2804042db254f561177e239e9ec0931a357034a5",
+      "size": 82238
+    },
+    {
+      "path": "source/core.lsp",
+      "git_blob_sha": "ff7077872c3b0b1a525fbcf0bf8b423ab0f4e9c8",
+      "size": 18155
+    },
+    {
+      "path": "source/embedded_pdf_worker.exe",
+      "git_blob_sha": "b429a211f57e84ba03cb12e9e8f56d87e01a6699",
+      "size": 29
+    },
+    {
+      "path": "source/encoding_other.go",
+      "git_blob_sha": "3e8971bdd5ce9014a0881b5778bff810b8eac00e",
+      "size": 196
+    },
+    {
+      "path": "source/encoding_windows.go",
+      "git_blob_sha": "5a305eadbc0c40d3f88947e7699df7d602a40b86",
+      "size": 1624
+    },
+    {
+      "path": "source/engine.go",
+      "git_blob_sha": "7459e1efa99b15c130d05b94c2d01e6e7d50eac7",
+      "size": 42686
+    },
+    {
+      "path": "source/engine_test.go",
+      "git_blob_sha": "11dbb620240878254a3538e869e59d3399f33754",
+      "size": 35873
+    },
+    {
+      "path": "source/go.mod",
+      "git_blob_sha": "96592e386893027431228b8540e0e2700c67ce52",
+      "size": 30
+    },
+    {
+      "path": "source/l5_geometry.go",
+      "git_blob_sha": "553964831d9b1f4bea17ff9a52ff7f10266bcc0e",
+      "size": 2654
+    },
+    {
+      "path": "source/l5_geometry_test.go",
+      "git_blob_sha": "9c8236036d78a0f726f56a92c6098a1a15c0067f",
+      "size": 2106
+    },
+    {
+      "path": "source/l5_measure.go",
+      "git_blob_sha": "989d00d8781011ed087bf6c08b4c30c323428e54",
+      "size": 18019
+    },
+    {
+      "path": "source/l5_measure.lsp",
+      "git_blob_sha": "e10cd8f2950009c5823e881c4d3d271f3279c41c",
+      "size": 11227
+    },
+    {
+      "path": "source/l5_measure_contract_test.go",
+      "git_blob_sha": "6fcc01ee539cc544d4a1f386e5531ccb4c143931",
+      "size": 7513
+    },
+    {
+      "path": "source/l5_measure_http.go",
+      "git_blob_sha": "874c192bfebac9bee4d65261a6bea7d04e60c47d",
+      "size": 3392
+    },
+    {
+      "path": "source/m04_alignment.go",
+      "git_blob_sha": "a47a70873b1951036c77039733abdeb25ed8f9ce",
+      "size": 10697
+    },
+    {
+      "path": "source/m04_alignment_http.go",
+      "git_blob_sha": "33a43a9095958d0352c7828dc7c704cdff53ea26",
+      "size": 5014
+    },
+    {
+      "path": "source/m04_alignment_test.go",
+      "git_blob_sha": "d2e8e8d4f609e5e199de9e4f4cbda25b9c9740f0",
+      "size": 9968
+    },
+    {
+      "path": "source/m06_advanced_2018.lsp",
+      "git_blob_sha": "895d90c1ac4604a2d4f342c3cc1a00ee9a6ed7c1",
+      "size": 657683
+    },
+    {
+      "path": "source/m06_cross_audit.go",
+      "git_blob_sha": "c008bc6ef938db9b036f4a852c76a0ca48d66878",
+      "size": 9392
+    },
+    {
+      "path": "source/m06_cross_audit_test.go",
+      "git_blob_sha": "6cc158a3b0db2f92a51e23cc8f901be827f43f27",
+      "size": 7581
+    },
+    {
+      "path": "source/m06_cross_http.go",
+      "git_blob_sha": "031a651a678be1183555c415eb42df4bc23dbeef",
+      "size": 2951
+    },
+    {
+      "path": "source/m06_frame_jobs.go",
+      "git_blob_sha": "9983277532be22ad8c27d09561b04b56312b6771",
+      "size": 4253
+    },
+    {
+      "path": "source/m06_frame_jobs_test.go",
+      "git_blob_sha": "c892fa498bef0b6f64b04a7d63f6b902eaa3d2db",
+      "size": 2035
+    },
+    {
+      "path": "source/m06_frame_template.dxf",
+      "git_blob_sha": "ec4be6a3edf4ab723211abe7863d437ad0c2c068",
+      "size": 14054
+    },
+    {
+      "path": "source/m06_frames.go",
+      "git_blob_sha": "61d1cf7127d43395098467cd142308d62296c3a5",
+      "size": 4919
+    },
+    {
+      "path": "source/m06_frames_test.go",
+      "git_blob_sha": "d76250f2bcf7e31fa4dd8c496062e0a971710247",
+      "size": 3021
+    },
+    {
+      "path": "source/m06_fusion.go",
+      "git_blob_sha": "07bf05e0d330597b852d4b8ef5d8a961e5035535",
+      "size": 12415
+    },
+    {
+      "path": "source/m06_fusion_http.go",
+      "git_blob_sha": "0f265caa79f694d10dd6a7c8fd8c1ce9717522f6",
+      "size": 2695
+    },
+    {
+      "path": "source/m06_fusion_test.go",
+      "git_blob_sha": "4d51db18c0ec79230e64dad58c59e1d42901be3b",
+      "size": 10319
+    },
+    {
+      "path": "source/m06_layout_pdf.lsp",
+      "git_blob_sha": "2639b77391fbbc23f23a1db8d66dc9b40c8073d9",
+      "size": 3856
+    },
+    {
+      "path": "source/m06_pdf_embedded.go",
+      "git_blob_sha": "9fe76706de7e618cc1ed7748f06a4e0ea47e69fa",
+      "size": 2481
+    },
+    {
+      "path": "source/m06_pdf_pipeline.py",
+      "git_blob_sha": "0fb8660f7c5650f1e3eff004d4efe2a06a46b3bc",
+      "size": 14233
+    },
+    {
+      "path": "source/m06_pdf_post.go",
+      "git_blob_sha": "ba30c2cc4e907dc54ee0b6e2e2f11cba74fb3a41",
+      "size": 9634
+    },
+    {
+      "path": "source/m06_pdf_post_test.go",
+      "git_blob_sha": "477520341b499a487a32797faa5b7996a4a19ad8",
+      "size": 7247
+    },
+    {
+      "path": "source/m06_plot.cs",
+      "git_blob_sha": "f4697b5c4a4c995c34630b73c5fc86ca38221f43",
+      "size": 16265
+    },
+    {
+      "path": "source/m06_plot.go",
+      "git_blob_sha": "f0aa9853a924e74e70e1480009039da69a5ece0f",
+      "size": 15366
+    },
+    {
+      "path": "source/main.go",
+      "git_blob_sha": "a88b5d76c5525815f62a05f2f8a3b4cf7c8b4815",
+      "size": 2187
+    },
+    {
+      "path": "source/server.go",
+      "git_blob_sha": "b6d8966fb69f540343c1cf985dfdd0cf56b05db2",
+      "size": 30399
+    },
+    {
+      "path": "source/ui/index.html",
+      "git_blob_sha": "2804042db254f561177e239e9ec0931a357034a5",
+      "size": 82238
+    },
+    {
+      "path": "source/xref_report.cs",
+      "git_blob_sha": "453ff229dd565234406bf9ab2368ac9d257e420d",
+      "size": 10779
+    },
+    {
+      "path": "source/xref_report.go",
+      "git_blob_sha": "5db53ae5c5092e9128fb36a4e5224b84a0e49680",
+      "size": 4468
+    },
+    {
+      "path": "source/xref_report_test.go",
+      "git_blob_sha": "1c76c8c85f01bf832554d999ae0d1018aab75e45",
+      "size": 9845
+    },
+    {
+      "path": "tools/build_windows_portable.ps1",
+      "git_blob_sha": "a99dfcf27dfdcec6974dc4fdbc3bef715d899e9f",
+      "size": 10275
+    },
+    {
+      "path": "tools/check_r2_contracts.py",
+      "git_blob_sha": "e1cdfaba3a185affbd67c63fb5f65ef6ce998d85",
+      "size": 3217
+    },
+    {
+      "path": "tools/check_r3_contracts.py",
+      "git_blob_sha": "8b6c8b63d9dfd8ffef0988c32f84a937b17f7a1c",
+      "size": 8991
+    },
+    {
+      "path": "tools/reconcile_sources.py",
+      "git_blob_sha": "37354865ba2889928f40ba2b2c7b5faa6efc78d8",
+      "size": 4507
+    },
+    {
+      "path": "tools/run_l5_host_acceptance.ps1",
+      "git_blob_sha": "3d94265b1bf8c7e93183dba57e8131704dab06c7",
+      "size": 8930
+    },
+    {
+      "path": "tools/test_r2_contracts.py",
+      "git_blob_sha": "4ae9373275b5f0df5606e6eb3297e5a500c53c7f",
+      "size": 2847
+    },
+    {
+      "path": "tools/test_r3_contracts.py",
+      "git_blob_sha": "06901093376d277ca7d57d4583abd16e2a9f1326",
+      "size": 5528
+    },
+    {
+      "path": "tools/test_reconcile_sources.py",
+      "git_blob_sha": "d54e8a9b5736788483d9567f903bd8c3326a7a16",
+      "size": 2598
+    }
+  ]
+}
