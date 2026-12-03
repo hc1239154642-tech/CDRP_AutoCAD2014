@@ -142,3 +142,10 @@ Added tools/run_l5_host_acceptance.ps1. On the user's Windows CAD workstation it
 - saves JSON, TSV and console logs under %LOCALAPPDATA%\\CDRP2014\\host_acceptance.
 
 This harness has not been executed because no AutoCAD 2014 host is available in this runtime. It is an evidence-gathering tool for the actual Windows workstation, not a claim of host acceptance.
+
+
+## 12. Open-DWG / stale-lock protection
+
+A final safety pass added checkNoDWGLock for .dwl and .dwl2 sidecars. L5 refuses to measure an original DWG that appears open or has a stale lock; M04 selectors/previews and M06 manifest/cross-audit endpoints refuse cached evidence if a lock appears before or during processing. The L5 host harness also checks these sidecars before launch and after completion.
+
+This prevents a disk snapshot from being presented as the current in-memory CAD document when the user has unsaved edits. A stale lock is not auto-deleted; first verify that no AutoCAD process owns it, then resolve it manually.
