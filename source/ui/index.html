@@ -41,6 +41,29 @@
     <button id="l5MeasureBtn" type="button" onclick="measureL5()">测量当前选中的一张 DWG</button>
     <span id="l5MeasureStatus" class="hint" aria-live="polite"></span>
   </div>
+  <h3>M04 双图框对齐候选（只读预览）</h3>
+  <p class="hint">源图和目标图必须分别完成 L5 原生测量。至少提供两个不同语义锚点，建议三个；只计算候选变换和残差，不写入 DWG、不替换 XREF、不启动打印。</p>
+  <div class="row wrap">
+    <button type="button" onclick="refreshM04Measured()">刷新已测量 DWG</button>
+    <span id="m04Status" class="hint" aria-live="polite"></span>
+  </div>
+  <div class="row wrap">
+    <label class="grow">源 DWG<select id="m04Source"></select></label>
+    <label class="grow">目标 DWG<select id="m04Target"></select></label>
+  </div>
+  <div class="row wrap">
+    <label>源 INSERT Handle<input id="m04SourceHandle" type="text" placeholder="例如 3E4"></label>
+    <label>目标本地块名<input id="m04TargetBlock" type="text" placeholder="例如 A2 TK"></label>
+    <label>容差 mm<input id="m04Tolerance" type="number" min="0.001" max="10" step="0.01" value="0.1"></label>
+  </div>
+  <label for="m04Anchors">语义锚点 JSON（局部坐标，至少 2 个，建议 3 个）</label>
+  <textarea id="m04Anchors" rows="4">[
+  {"semantic":"外框左下","source_local":[0,0,0],"target_local":[0,0,0]},
+  {"semantic":"外框右上","source_local":[594,420,0],"target_local":[594,420,0]},
+  {"semantic":"外框右下","source_local":[594,0,0],"target_local":[594,0,0]}
+]</textarea>
+  <button type="button" onclick="previewM04Alignment()">计算 M04 对齐候选（不执行）</button>
+  <pre id="m04Result" class="hint" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre>
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
@@ -765,8 +788,35 @@ async function measureL5(){
     const url=URL.createObjectURL(blob),link=node('a');link.href=url;link.download='CDRP_L5_READONLY_'+drawingName(paths[0])+'.json';
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
     status.textContent='完成：块 '+audit.blocks.length+'、INSERT '+audit.inserts.length+'、文字 '+audit.texts.length+'、XREF '+audit.xrefs.length+'。M04 写入与 M06 打印权限仍关闭。';
+    await refreshM04Measured();
   }catch(e){status.textContent='测量失败：'+e.message}
   finally{button.disabled=false}
+}
+async function refreshM04Measured(){
+  const status=$('m04Status');
+  try{
+    const result=await api('/api/m04-measured');
+    for(const id of ['m04Source','m04Target']){
+      const select=$(id),previous=select.value;select.replaceChildren();
+      const placeholder=node('option','-- 选择已测量 DWG --');placeholder.value='';select.append(placeholder);
+      for(const item of result.items||[]){const option=node('option',item.source+' · '+item.frame_inserts.length+' INSERT');option.value=item.source;select.append(option)}
+      if(previous&&Array.from(select.options).some(x=>x.value===previous))select.value=previous;
+    }
+    status.textContent='本会话可用的 L5 测量证据：'+(result.items||[]).length+' 张 DWG。修改原图后必须重新测量。';
+  }catch(e){status.textContent='读取测量清单失败：'+e.message}
+}
+async function previewM04Alignment(){
+  const status=$('m04Status'),root=$('m04Result');
+  try{
+    const anchors=JSON.parse($('m04Anchors').value||'[]');
+    const result=await api('/api/m04-align-preview',{
+      source:$('m04Source').value,target:$('m04Target').value,
+      source_handle:$('m04SourceHandle').value.trim(),target_block:$('m04TargetBlock').value.trim(),
+      tolerance_mm:Number($('m04Tolerance').value),anchors
+    });
+    root.textContent=JSON.stringify(result,null,2);
+    status.textContent='只读候选已计算：'+result.status+'；锚点残差 '+result.anchor_max_residual_mm+' mm；图框残差 '+result.frame_max_residual_mm+' mm。写入与打印权限仍关闭。';
+  }catch(e){status.textContent='M04 候选计算失败：'+e.message;root.textContent=''}
 }
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
