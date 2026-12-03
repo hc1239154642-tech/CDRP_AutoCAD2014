@@ -50,7 +50,13 @@ func (a *AppServer) apiM06FusionPlan(w http.ResponseWriter, r *http.Request) {
 			audits = append(audits, audit)
 		}
 	}
+	a.busy = true
 	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.busy = false
+		a.mu.Unlock()
+	}()
 	for _, audit := range audits {
 		hash, err := shaFile(audit.Source)
 		if err != nil || hash != audit.SourceSHA256 {
