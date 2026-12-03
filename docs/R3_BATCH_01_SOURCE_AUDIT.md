@@ -84,3 +84,20 @@ Workflow `CAD Drawing Repair Pro CI`, run `46997672941`, head `55cb4ea6dd3d047f7
 ## Skill version note
 
 The user designates Software Development & Adversarial Audit Skill v1.8.2 as final. The Library currently exposes v1.8.0 only; v1.8.2-specific text has not been retrieved. Do not infer version-specific changes. This batch follows the available evidence-first, immutable-baseline, source-reconciliation, separate-test-layer and fail-closed rules pending v1.8.2 source verification.
+
+
+## Follow-up after the initial audit commit
+
+- Audit record commit: `5b70965b9188707ee933619cd4a4fc8279f7e117`.
+- Stale R3-001/R3-002 statuses corrected in the plan: `b05cbcd8e73d1c2e4f8e1214f48123cfd79ce634`.
+- Minimal runner smoke workflow definition added: `.github/workflows/runner-smoke.yml`; its execution was not returned by the connected Actions query and is therefore `NOT_RUN`.
+- Current branch HEAD after these documentation/CI-only changes: `39fad4e26a61ecc44313fc7c9d7b289cabf0c12c`, tree `5940fddc43592eeda0bb09697f183f2e2d7fe163`.
+- CI run `47000436429` on that HEAD concluded `failure`, but its job again had `steps=[]`, no runner step records and no retrievable logs. Classify `ENVIRONMENT_BLOCKED / NOT_RUN`; do not diagnose a source failure. The one permitted controlled retry was already consumed on the prior CI run. No further retries were made.
+
+## Three-pass adversarial self-review (not independent-agent review)
+
+1. **Requirements and source identity:** confirmed that current branch has DBMOD fail-closed scan guard and M03 read-only proxy metadata; FIX5 is a separate 44-file source line and not yet integrated. No branch or historical source was silently substituted.
+2. **Safety and failure behavior:** FIX5 GUI mode is single-DWG and read-only for scanning; manual apply is pinned to a newly created review copy, verifies path and DBMOD, and uses a one-time plan token. Core Console apply remains a separate copy-based route. M06 portable PDF fails closed when worker is absent. These are source-level findings; native CAD execution was not run.
+3. **Build and host acceptance:** fresh local Go/race/vet and Windows cross-build passed for FIX5; Python PDF suite blocked by missing ReportLab; CI runner unavailable; AutoCAD 2014/2018 and actual PDF/PNG output remain NOT_TESTED. No Stable/release claim is permitted.
+
+Review classification: `SELF_REVIEW`; no independent Agent was invoked. The remaining critical task is semantic integration of FIX5 modules and R2-only assets into the canonical tree, followed by a clean integrated-tree test run.
