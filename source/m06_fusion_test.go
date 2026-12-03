@@ -76,7 +76,13 @@ func TestM06FusionHTTPAndFreshness(t *testing.T) {
 		req := httptest.NewRequest("POST", "/api/m06-fusion-plan"+format, strings.NewReader(body))
 		req.Header.Set("X-CDRP-Key", "secret"); res := httptest.NewRecorder(); srv.route().ServeHTTP(res, req); return res
 	}
-	raw, _ := json.Marshal(fusionOpts(file)); res := submit("", string(raw))
+	raw, _ := json.Marshal(fusionOpts(file))
+	lock := strings.TrimSuffix(file, filepath.Ext(file)) + ".dwl"
+	if e := os.WriteFile(lock, []byte("lock"), 0600); e != nil { t.Fatal(e) }
+	res := submit("", string(raw))
+	if res.Code != 409 { t.Fatalf("locked DWG accepted by M06 manifest: %d %s", res.Code, res.Body.String()) }
+	if e := os.Remove(lock); e != nil { t.Fatal(e) }
+	res = submit("", string(raw))
 	if res.Code != 200 { t.Fatalf("%d %s", res.Code, res.Body.String()) }
 	var report M06FusionManifest
 	if e := json.Unmarshal(res.Body.Bytes(), &report); e != nil || report.Executable != 0 || len(report.Sheets) != 2 { t.Fatalf("%v %+v", e, report) }
