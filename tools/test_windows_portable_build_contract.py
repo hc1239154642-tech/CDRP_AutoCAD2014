@@ -146,8 +146,8 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         ordered = [
             "Check-PE $workerTarget 131072",
             "$env:CDRP_PDF_BUNDLED_ONLY = '1'",
-            "go test -count=1",
-            "go vet ./...",
+            "$GoExecutable test -count=1",
+            "$GoExecutable vet ./...",
             "check_r3_contracts.py",
             "build -trimpath",
         ]
