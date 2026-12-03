@@ -204,3 +204,17 @@ The same source still computes `long, short := math.Max(width, height), math.Min
 - FIX5 L5/M04/M06 modules: not yet integrated.
 - R2 bundle/source ZIP fresh byte verification: blocked by unavailable raw-byte materialization.
 - Full canonical build, GitHub CI, AutoCAD 2014/2018 host, real PDF/PNG print output: not accepted / not tested.
+
+
+## 14. Round 3 cross-module dependency check
+
+A further read-only symbol scan against the canonical source tree found one additional compile blocker for direct L5 transplantation:
+
+- FIX5 `l5_measure.go` calls `makeStagingCopy`.
+- The canonical R2 Go source files `engine.go`, `server.go`, `m06_plot.go`, `m06_frame_jobs.go`, `m06_frames.go`, and `xref_report.go` do not define `makeStagingCopy`.
+- Canonical `engine.go` does define the required `runConsole(parent, console, dwg, mode, core, changes)` and `shaFile(path)` helpers.
+- Therefore L5 measurement is not a file-only transplant: it needs a separately reviewed read-only snapshot helper (or a narrowly adapted L5 caller) with a test proving source hash stability, snapshot identity, cleanup and no write to the original DWG.
+- FIX5 L5 preflight also consumes `Preview.Inserts`, while the R2 Preview currently does not expose that field. Populate it from the verified scan record without dropping R2's model-frame/plot-layout fields.
+- FIX5 HTTP handlers require `AppServer.l5core` and `l5Audits`; add these to the existing R2 AppServer rather than replacing its drawingScans/nativePlot/plotCatalog state.
+
+This check narrows the first integration patch set and prevents a predictable compile or safety regression. No L5 module is yet labelled integrated.
