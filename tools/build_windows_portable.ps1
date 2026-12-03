@@ -48,7 +48,7 @@ function Check-PE([string] $Path, [long] $MinimumBytes, [int] $ExpectedSubsystem
         $stream.Position = $peOffset + 24 + 68
         $subsystem = $reader.ReadUInt16()
         if ($ExpectedSubsystem -ne 0 -and $subsystem -ne $ExpectedSubsystem) {
-            throw "PE subsystem $subsystem does not match expected $ExpectedSubsystem: $Path"
+            throw "PE subsystem $subsystem does not match expected ${ExpectedSubsystem}: $Path"
         }
     } finally {
         $reader.Dispose()
