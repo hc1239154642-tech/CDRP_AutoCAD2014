@@ -742,9 +742,16 @@ func taskLogRoot() string {
 	return root
 }
 
+func validateConsoleCodePage(codePage int) error {
+	if codePage != 936 {
+		return fmt.Errorf("AutoCAD 2014 中文脚本安全限制：当前 Windows ANSI 代码页 %d，不是 GBK 936。未执行任何 DWG 修改；需要验证 CAD 的中文编码环境。", codePage)
+	}
+	return nil
+}
+
 func runConsole(parent context.Context, console, dwg, mode, core string, changes []Change) (string, error) {
-	if activeANSI() != 936 {
-		return "", fmt.Errorf("AutoCAD 2014 中文脚本安全限制：当前 Windows ANSI 代码页 %d，不是 GBK 936。未执行任何 DWG 修改；需要验证 CAD 的中文编码环境。", activeANSI())
+	if err := validateConsoleCodePage(activeANSI()); err != nil {
+		return "", err
 	}
 	if !strings.EqualFold(filepath.Base(console), "accoreconsole.exe") {
 		return "", errors.New("必须指定 AutoCAD 2014 accoreconsole.exe")

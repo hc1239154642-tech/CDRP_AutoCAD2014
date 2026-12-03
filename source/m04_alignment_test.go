@@ -251,6 +251,26 @@ func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &selector); err != nil || len(selector.Items) != 0 {
 		t.Fatalf("stale audit still visible: %v %+v", err, selector.Items)
 	}
+
+	replacementHash, err := shaFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.SourceSHA256 = replacementHash
+	a.Inserts[0].Handle = "3E5"
+	app.l5Audits[pathKey(file)] = a
+	response = httptest.NewRecorder()
+	app.route().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("replacement audit request failed: %d %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &selector); err != nil || len(selector.Items) != 1 {
+		t.Fatalf("replacement audit missing: %v %+v", err, selector.Items)
+	}
+	item := selector.Items[0]
+	if item.Source != file || item.SourceSHA256 != replacementHash || len(item.Inserts) != 1 || item.Inserts[0].Handle != "3E5" {
+		t.Fatalf("selector did not switch to the refreshed evidence: %+v", item)
+	}
 }
 
 func TestM04PreviewSerializesAgainstActiveCADMutation(t *testing.T) {

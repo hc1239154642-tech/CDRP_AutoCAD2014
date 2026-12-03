@@ -392,7 +392,7 @@
 (defun c:CDRP_SCAN (/ report)
   ; A scan report is later bound to the saved DWG path/hash by the controller.
   ; Never scan an unsaved in-memory document and label it as the on-disk file.
-  (if (/= (getvar "DBMOD") 0)
+  (if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))
     (princ "\nCDRP STOP: drawing has unsaved changes. Save DWG first, then run CDRP_SCAN again.")
     (progn
       (setq report (strcat (getvar "DWGPREFIX") (getvar "DWGNAME") ".cdrp.tsv"))

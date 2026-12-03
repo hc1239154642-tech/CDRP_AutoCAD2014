@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -348,6 +349,9 @@ func TestHTTPFilesAddAndDeleteDoesNotDeleteDisk(t *testing.T) {
 
 func fakeConsole(t *testing.T, folder string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX Python shebang fixture requires Linux; Windows exercises native GBK and ACP rejection separately")
+	}
 	if _, e := exec.LookPath("python3"); e != nil {
 		t.Skip("Python mock unavailable")
 	}
@@ -376,15 +380,8 @@ else:
 	}
 	return path
 }
-func requireGBKACP936(t *testing.T) {
-	t.Helper()
-	if codePage := activeANSI(); codePage != 936 {
-		t.Skipf("mock CAD success-path requires Windows ANSI code page 936; runner ACP=%d. Fail-closed ACP guard remains active and real AutoCAD host acceptance is separate.", codePage)
-	}
-}
 
 func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
-	requireGBKACP936(t)
 	root := t.TempDir()
 	console := fakeConsole(t, root)
 	source := filepath.Join(root, "source.dwg")
@@ -414,7 +411,6 @@ func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	}
 }
 func TestMockBrowserAPIEndToEnd(t *testing.T) {
-	requireGBKACP936(t)
 	root := t.TempDir()
 	console := fakeConsole(t, root)
 	source := filepath.Join(root, "source.dwg")
@@ -595,7 +591,6 @@ func TestM06AdvancedDownloadIsGuarded(t *testing.T) {
 // drawing passed to Core Console even during a nominally read-only scan.
 // The program must scan a disposable snapshot and leave the original pristine.
 func TestReadOnlyScanUsesDisposableSnapshot(t *testing.T) {
-	requireGBKACP936(t)
 	root := t.TempDir()
 	t.Setenv("CDRP_LOG_DIR", filepath.Join(root, "logs"))
 	console := fakeConsole(t, root)
@@ -882,12 +877,12 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 	if start < 0 {
 		t.Fatal("interactive CDRP_SCAN command is missing")
 	}
-	end := strings.Index(source[start:], "\n\n(princ")
+	end := strings.Index(source[start:], "\n(princ")
 	if end < 0 {
 		t.Fatal("interactive CDRP_SCAN command boundary is missing")
 	}
 	body := source[start : start+end]
-	guard := strings.Index(body, `(getvar "DBMOD")`)
+	guard := strings.Index(body, `(if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))`)
 	report := strings.Index(body, "(setq report")
 	scan := strings.Index(body, `(cdrp:run "SCAN"`)
 	if guard < 0 || report < 0 || scan < 0 || guard > report || guard > scan {

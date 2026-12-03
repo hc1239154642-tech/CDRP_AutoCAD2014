@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - dev/r3-source-reconciliation
+      - r3/convergence-batch-03
     paths:
       - 'source/**'
       - 'tools/**'

@@ -29,7 +29,7 @@ class R3ContractTests(unittest.TestCase):
             "m06_fusion_http.go": "a.busy = true\ndefer func()\nshaFile(audit.Source)\nm06BuildManifest\ncheckNoDWGLock(audit.Source)",
             "m06_cross_audit.go": "func m06CrossAudit\nm06PDFInfo\nCAD_PDF_PROVENANCE_UNVERIFIED\nHumanVisualApproved: false\nCadWindowVerified: false\nXrefFoundAtVerified: false\nPrintCalls: 0\nApproved: 0",
             "m06_cross_http.go": "a.busy = true\ncontext.WithTimeout\nm06CrossAudit\nshaFile(audit.Source)\ncheckNoDWGLock(audit.Source)",
-            "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker\nfunc (a *AppServer) apiM06PDFProcess\nm06ValidatePDFRequest(req)\na.mu.Lock()\na.busy = true\na.mu.Unlock()\ndefer func()",
+            "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker\nfunc (a *AppServer) tryAcquireSharedTask()\na.mu.Lock()\ndefer a.mu.Unlock()\nif a.busy\na.busy = true\nfunc (a *AppServer) releaseSharedTask()\na.mu.Lock()\na.busy = false\na.mu.Unlock()\nfunc (a *AppServer) apiM06PDFProcess\nm06ValidatePDFRequest(req)\nif !a.tryAcquireSharedTask()\ndefer a.releaseSharedTask()\nm06RunPDFTool(ctx, req)",
             "m06_pdf_pipeline.py": '"A2+0.5": (420, 891)\nos.link\ncad_window_verified\nprint_quality_accepted',
             "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
             "m06_pdf_post_test.go": "test",
@@ -41,7 +41,7 @@ class R3ContractTests(unittest.TestCase):
         (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\n")
         (tools_dir / "build_windows_portable.ps1").write_text(
             "PyInstaller==6.22.3\nPyMuPDF==1.26.7\nPillow==12.3.0\nCDRP_PDF_BUNDLED_ONLY\n"
-            "Check-PE $worker 131072\ngo test -count=1 -timeout=180s ./...\nGet-SHA256 $hostExe\n"
+            "Check-PE $worker 131072\n$GoExecutable test -count=1 -timeout=180s ./...\nGet-SHA256 $hostExe\n"
             "[IO.File]::WriteAllBytes($workerTarget, $originalWorker)",
             encoding="utf-8",
         )
