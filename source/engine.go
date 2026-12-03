@@ -68,17 +68,21 @@ type InsertInfo struct {
 	Rotation string `json:"rotation"`
 }
 type Scan struct {
-	XrefReported bool              `json:"-"`
-	ClipSettings map[string]string `json:"-"`
-	Source       string            `json:"source"`
-	Checksum     string            `json:"checksum"`
-	Styles       []Style           `json:"styles"`
-	Candidates   []FontCandidate   `json:"candidates"`
-	Xrefs        []Xref            `json:"xrefs"`
-	Inserts      []InsertInfo      `json:"inserts"`
-	Texts        []TextObject      `json:"texts"`
-	Unsupported  []string          `json:"unsupported"`
-	Raw          string            `json:"-"`
+	ModelFrames   []modelFrame
+	FrameError    string
+	PlotStyleMode string
+	PlotLayouts   []string
+	XrefReported  bool              `json:"-"`
+	ClipSettings  map[string]string `json:"-"`
+	Source        string            `json:"source"`
+	Checksum      string            `json:"checksum"`
+	Styles        []Style           `json:"styles"`
+	Candidates    []FontCandidate   `json:"candidates"`
+	Xrefs         []Xref            `json:"xrefs"`
+	Inserts       []InsertInfo      `json:"inserts"`
+	Texts         []TextObject      `json:"texts"`
+	Unsupported   []string          `json:"unsupported"`
+	Raw           string            `json:"-"`
 }
 type FontRule struct {
 	Role   string `json:"role"`
@@ -90,31 +94,37 @@ type TextRule struct {
 	New string `json:"new"`
 }
 type Change struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	Original string `json:"original"`
-	New      string `json:"new"`
-	Role     string `json:"role"`
-	Owner    string `json:"owner"`
-	OldWidth string `json:"old_width"`
-	NewWidth string `json:"new_width"`
+	FrameCandidates []string `json:"-"`
+	Kind            string   `json:"kind"`
+	Name            string   `json:"name"`
+	Original        string   `json:"original"`
+	New             string   `json:"new"`
+	Role            string   `json:"role"`
+	Owner           string   `json:"owner"`
+	OldWidth        string   `json:"old_width"`
+	NewWidth        string   `json:"new_width"`
 }
 type Plan struct {
-	Scan     Scan     `json:"scan"`
-	Changes  []Change `json:"changes"`
-	Warnings []string `json:"warnings"`
+	VerifiedChecksum string       `json:"-"`
+	VerifiedFrames   []modelFrame `json:"-"`
+	FrameError       string       `json:"-"`
+	SkippedXrefs     []string     `json:"-"`
+	Scan             Scan         `json:"scan"`
+	Changes          []Change     `json:"changes"`
+	Warnings         []string     `json:"warnings"`
 }
 type Options struct {
-	OnlyMissing   bool         `json:"only_missing"`
-	Model         bool         `json:"model"`
-	Paper         bool         `json:"paper"`
-	Blocks        bool         `json:"blocks"`
-	Width         float64      `json:"width"`
-	XrefSelector  string       `json:"xref_selector"`
-	ExpectedFrame string       `json:"expected_frame"`
-	XrefOldPath   string       `json:"xref_old_path"`
-	XrefChoices   []XrefChoice `json:"xref_choices"`
-	XrefReport    bool         `json:"xref_report"`
+	FrameCandidates []string     `json:"-"`
+	OnlyMissing     bool         `json:"only_missing"`
+	Model           bool         `json:"model"`
+	Paper           bool         `json:"paper"`
+	Blocks          bool         `json:"blocks"`
+	Width           float64      `json:"width"`
+	XrefSelector    string       `json:"xref_selector"`
+	ExpectedFrame   string       `json:"expected_frame"`
+	XrefOldPath     string       `json:"xref_old_path"`
+	XrefChoices     []XrefChoice `json:"xref_choices"`
+	XrefReport      bool         `json:"xref_report"`
 }
 
 func shaFile(path string) (string, error) {
@@ -134,6 +144,12 @@ func baseFont(p string) string {
 	p = strings.ReplaceAll(p, "\\", "/")
 	parts := strings.Split(p, "/")
 	return strings.ToLower(parts[len(parts)-1])
+}
+func fontMatchesTarget(saved, requested string) bool {
+	if strings.ContainsAny(requested, "\\/") {
+		return normalizedFont(saved) == normalizedFont(requested)
+	}
+	return baseFont(saved) == baseFont(requested)
 }
 func normalizedFont(p string) string { return strings.ToLower(strings.ReplaceAll(p, "\\", "/")) }
 func parseFontRules(s string) ([]FontRule, error) {
@@ -238,6 +254,28 @@ func parseScan(source, raw, hash string) (Scan, error) {
 			if len(parts) == 5 {
 				scan.Xrefs = append(scan.Xrefs, Xref{Name: parts[1], SavedPath: parts[2], Kind: parts[3], Flags: parts[4], PathType: xrefPathType(parts[2])})
 			}
+		case "FRAME":
+			if frame, ok := parseModelFrame(parts); ok {
+				scan.ModelFrames = append(scan.ModelFrames, frame)
+			}
+		case "FRAME_ERROR":
+			if len(parts) == 2 {
+				scan.FrameError = decodeXrefField(parts[1])
+			}
+		case "PLOT_MODE":
+			if len(parts) == 2 {
+				scan.PlotStyleMode = parts[1]
+			}
+		case "PLOT_LAYOUT_NAME":
+			if len(parts) == 2 {
+				if name := decodeXrefField(parts[1]); name != "" {
+					scan.PlotLayouts = append(scan.PlotLayouts, name)
+				}
+			}
+		case "PLOT_LAYOUT":
+			if len(parts) == 2 {
+				scan.PlotLayouts = append(scan.PlotLayouts, parts[1])
+			}
 		case "XREF_REPORT_COMPLETE":
 			scan.XrefReported = true
 		case "XREF_FOUND":
@@ -275,6 +313,7 @@ func parseScan(source, raw, hash string) (Scan, error) {
 			x.Status = "Unknown"
 		}
 	}
+	scan.ModelFrames = sortModelFrames(scan.ModelFrames)
 	return scan, nil
 }
 func replaceOnce(s string, rules []TextRule) string {
@@ -412,7 +451,7 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 					}
 				}
 			}
-			if matched != nil && baseFont(item.font) != baseFont(matched.Target) {
+			if matched != nil && !fontMatchesTarget(item.font, matched.Target) {
 				p.Changes = append(p.Changes, Change{Kind: "FONT", Name: s.Name, Original: item.font, New: matched.Target, Role: item.role})
 			}
 		}
@@ -499,21 +538,29 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 		}
 	}
 	if len(choices) > 0 {
-		if strings.TrimSpace(o.ExpectedFrame) == "" {
+		targets := o.FrameCandidates
+		if len(targets) == 0 {
+			targets = []string{strings.TrimSpace(o.ExpectedFrame)}
+		}
+		if targets[0] == "" {
 			return p, errors.New("已勾选外部参照，但未指定新图框 B")
 		}
-		absolute, err := filepath.Abs(strings.TrimSpace(o.ExpectedFrame))
-		if err != nil {
-			return p, err
-		}
-		if err = checkDwg2014(absolute); err != nil {
-			return p, fmt.Errorf("目标图框 B 无效: %w", err)
-		}
-		if sourceInfo, e1 := os.Stat(scan.Source); e1 == nil {
-			if targetInfo, e2 := os.Stat(absolute); e2 == nil && os.SameFile(sourceInfo, targetInfo) {
+		absoluteTargets := make([]string, 0, len(targets))
+		sourceInfo, _ := os.Stat(scan.Source)
+		for _, target := range targets {
+			absolute, err := filepath.Abs(target)
+			if err != nil {
+				return p, err
+			}
+			if err = checkDwg2014(absolute); err != nil {
+				return p, fmt.Errorf("目标图框 B 无效 %s: %w", target, err)
+			}
+			if targetInfo, err := os.Stat(absolute); err == nil && sourceInfo != nil && os.SameFile(sourceInfo, targetInfo) {
 				return p, errors.New("目标图框不能是宿主 DWG 自身")
 			}
+			absoluteTargets = append(absoluteTargets, absolute)
 		}
+		absolute := absoluteTargets[0]
 		seen := map[string]bool{}
 		for _, choice := range choices {
 			key := choice.Name + "\x00" + choice.SavedPath
@@ -534,8 +581,12 @@ func makePlan(scan Scan, fs []FontRule, rs []TextRule, o Options) (Plan, error) 
 					p.Warnings = append(p.Warnings, "外部参照不可安全重定向: "+x.Name)
 					break
 				}
-				if canonicalXref(x.SavedPath) != canonicalXref(absolute) || (scan.XrefReported && !loadedAt(x, absolute)) {
-					p.Changes = append(p.Changes, Change{Kind: "XREF", Name: x.Name, Role: x.Kind, Original: x.SavedPath, New: absolute})
+				if len(absoluteTargets) > 1 || !savedPathPointsTo(x.SavedPath, absolute, scan.Source) || (scan.XrefReported && !loadedAt(x, absolute)) {
+					change := Change{Kind: "XREF", Name: x.Name, Role: x.Kind, Original: x.SavedPath, New: absolute}
+					if len(absoluteTargets) > 1 {
+						change.FrameCandidates = absoluteTargets
+					}
+					p.Changes = append(p.Changes, change)
 				}
 				break
 			}
@@ -622,14 +673,21 @@ func lispList(ss ...string) (string, error) {
 	return "(" + strings.Join(v, " ") + ")", nil
 }
 func makeExpression(mode, core, report string, changes []Change) (string, error) {
-	if mode != "SCAN" && mode != "APPLY" {
+	if mode != "SCAN" && mode != "APPLY" && mode != "MEASURE" {
 		return "", errors.New("非法模式")
+	}
+	if mode == "MEASURE" && len(changes) != 0 {
+		return "", errors.New("L5 只读测量不接受任何修改指令")
 	}
 	fonts, texts, xrefs := []string{}, []string{}, []string{}
 	for _, c := range changes {
 		switch c.Kind {
 		case "FONT":
-			x, e := lispList(c.Name, c.Role, c.Original, c.New)
+			targets := c.FrameCandidates
+			if len(targets) == 0 {
+				targets = []string{c.New}
+			}
+			x, e := lispList(append([]string{c.Name, c.Role, c.Original}, targets...)...)
 			if e != nil {
 				return "", e
 			}
@@ -662,7 +720,11 @@ func makeExpression(mode, core, report string, changes []Change) (string, error)
 	if e != nil {
 		return "", e
 	}
-	return "(load " + a + ")\n(cdrp:run " + b + " " + c + " '(" + strings.Join(fonts, " ") + ") '(" + strings.Join(texts, " ") + ") '(" + strings.Join(xrefs, " ") + "))\n", nil
+	runFunc := "cdrp:run"
+	if mode == "MEASURE" {
+		runFunc = "cdrp:l5-run"
+	}
+	return "(load " + a + ")\n(" + runFunc + " " + b + " " + c + " '(" + strings.Join(fonts, " ") + ") '(" + strings.Join(texts, " ") + ") '(" + strings.Join(xrefs, " ") + "))\n", nil
 }
 
 // Each real AutoCAD run keeps its trace under %%LOCALAPPDATA%%\CDRP2014\logs.
@@ -680,9 +742,16 @@ func taskLogRoot() string {
 	return root
 }
 
+func validateConsoleCodePage(codePage int) error {
+	if codePage != 936 {
+		return fmt.Errorf("AutoCAD 2014 中文脚本安全限制：当前 Windows ANSI 代码页 %d，不是 GBK 936。未执行任何 DWG 修改；需要验证 CAD 的中文编码环境。", codePage)
+	}
+	return nil
+}
+
 func runConsole(parent context.Context, console, dwg, mode, core string, changes []Change) (string, error) {
-	if activeANSI() != 936 {
-		return "", fmt.Errorf("AutoCAD 2014 中文脚本安全限制：当前 Windows ANSI 代码页 %d，不是 GBK 936。未执行任何 DWG 修改；需要验证 CAD 的中文编码环境。", activeANSI())
+	if err := validateConsoleCodePage(activeANSI()); err != nil {
+		return "", err
 	}
 	if !strings.EqualFold(filepath.Base(console), "accoreconsole.exe") {
 		return "", errors.New("必须指定 AutoCAD 2014 accoreconsole.exe")
@@ -707,6 +776,9 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	}
 	report := ""
 	dll, _ := parent.Value(xrefReportKey{}).(string)
+	if mode == "APPLY" && hasXrefChange(changes) && dll == "" {
+		return "", errors.New("缺少图框尺寸校验模块，未执行 XREF 替换")
+	}
 	if dll != "" && mode == "SCAN" {
 		report = filepath.Join(folder, "xref_found.tsv")
 		exp += "(command \"CDRP_XREF_REPORT\")\n"
@@ -724,13 +796,13 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	}
 	scriptText := "(load " + quoted + ")\n"
 	if dll != "" {
-		trust, err := xrefReaderExpression(core, folder, dll, mode == "SCAN")
+		trust, err := xrefReaderExpression(core, folder, dll, mode == "SCAN" || hasXrefChange(changes))
 		if err != nil {
 			return "", err
 		}
 		scriptText = trust + scriptText + "(setvar \"TRUSTEDPATHS\" cdrp:trusted)\n"
 	}
-	scr, e := toANSI(scriptText + "_.QUIT\n_N\n")
+	scr, e := toANSI(scriptText + "_.QUIT\n_Y\n")
 	if e != nil {
 		return "", e
 	}
@@ -740,7 +812,7 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	ctx, cancel := context.WithTimeout(parent, 180*time.Second)
 	defer cancel()
 	args := []string{"/i", dwg, "/s", script}
-	if mode == "SCAN" {
+	if mode == "SCAN" || mode == "MEASURE" {
 		args = append(args, "/readonly")
 	}
 	cmd := exec.CommandContext(ctx, console, args...)
@@ -849,12 +921,12 @@ func verifyPlan(plan Plan, post Scan) []string {
 			if c.Role == "BIG" {
 				font = s.Big
 			}
-			if !ok || baseFont(font) != baseFont(c.New) {
+			if !ok || !fontMatchesTarget(font, c.New) {
 				fail = append(fail, "文字样式字体回读不一致: "+c.Name)
 			}
 		} else if c.Kind == "XREF" {
 			x, ok := xrefs[c.Name]
-			if !ok || canonicalXref(x.SavedPath) != canonicalXref(c.New) {
+			if !ok || !savedPathPointsTo(x.SavedPath, c.New, post.Source) {
 				fail = append(fail, "外参 Saved Path 回读不一致: "+c.Name)
 			}
 			if plan.Scan.XrefReported && (!post.XrefReported || !loadedAt(x, c.New)) {
@@ -974,25 +1046,46 @@ func safeOutputPath(outputRoot, source string) (string, error) {
 	if outputRoot == "" {
 		return "", errors.New("请指定独立输出目录")
 	}
-	stem := strings.TrimSuffix(filepath.Base(source), filepath.Ext(source))
 	suffix := sha256.Sum256([]byte(pathKey(source)))
 	bucket := hex.EncodeToString(suffix[:4])
 	folder := filepath.Join(outputRoot, bucket)
 	if e := os.MkdirAll(folder, 0755); e != nil {
 		return "", e
 	}
+	return numberedCopyPath(folder, source, "_修复")
+}
+
+var verifiedCopyFilename = regexp.MustCompile(`(?i)_(修复|CDRP_FIXED)(_[0-9]{4})?\.dwg$`)
+
+func numberedCopyPath(folder, source, suffix string) (string, error) {
+	base := filepath.Base(source)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	if marker := verifiedCopyFilename.FindStringIndex(base); marker != nil {
+		stem = base[:marker[0]]
+	}
 	for n := 1; n < 10000; n++ {
 		extra := ""
 		if n > 1 {
 			extra = fmt.Sprintf("_%04d", n)
 		}
-		p := filepath.Join(folder, stem+"_CDRP_FIXED"+extra+".dwg")
-		if _, e := os.Stat(p); os.IsNotExist(e) {
-			return p, nil
+		path := filepath.Join(folder, stem+suffix+extra+".dwg")
+		if _, err := os.Lstat(path); err == nil {
+			continue
+		} else if !os.IsNotExist(err) {
+			return "", err
 		}
+		if suffix == "_修复" {
+			if _, err := os.Lstat(drawingBackupPath(path)); err == nil {
+				continue
+			} else if !os.IsNotExist(err) {
+				return "", err
+			}
+		}
+		return path, nil
 	}
 	return "", errors.New("输出副本编号已耗尽")
 }
+
 func copyFile(src, dst string) error {
 	in, e := os.Open(src)
 	if e != nil {
@@ -1028,21 +1121,91 @@ func requiresSiblingCopy(p Plan) bool {
 	return false
 }
 func siblingOutputPath(src string) (string, error) {
-	stem := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
-	for i := 1; i < 10000; i++ {
-		suffix := ""
-		if i > 1 {
-			suffix = fmt.Sprintf("_%04d", i)
-		}
-		out := filepath.Join(filepath.Dir(src), stem+"_CDRP_FIXED"+suffix+".dwg")
-		if _, e := os.Stat(out); os.IsNotExist(e) {
-			return out, nil
-		}
-	}
-	return "", errors.New("原图同目录修复副本编号已耗尽")
+	return numberedCopyPath(filepath.Dir(src), src, "_修复")
 }
 
-func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (output string, failure error) {
+func drawingBackupPath(dwg string) string {
+	return strings.TrimSuffix(dwg, filepath.Ext(dwg)) + ".bak"
+}
+
+func removeRedundantDrawingBackup(path, sourceChecksum string) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	checksum, err := shaFile(path)
+	if err != nil || checksum != sourceChecksum {
+		return
+	}
+	latest, err := os.Lstat(path)
+	if err == nil && os.SameFile(info, latest) && latest.ModTime().Equal(info.ModTime()) {
+		// The verified DWG is the deliverable. This backup is byte-identical
+		// to the still-present source, and this pathname was free before save.
+		_ = os.Remove(path)
+	}
+}
+
+func omitSkippedXrefs(plan *Plan, raw string) {
+	skipped := map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		parts := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(parts) == 3 && parts[0] == "XREF_SKIPPED" {
+			reason := unesc(parts[2])
+			if strings.HasPrefix(reason, "XREF_FRAME_SIZE_") {
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_MISMATCH", "图框规格不同", 1)
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_UNKNOWN", "无法确认图框规格", 1)
+				reason = strings.Replace(reason, "XREF_FRAME_SIZE_AMBIGUOUS", "多个候选图框规格相同", 1)
+				skipped[unesc(parts[1])] = reason
+			}
+		}
+	}
+	if len(skipped) == 0 {
+		return
+	}
+	changes := make([]Change, 0, len(plan.Changes))
+	for _, change := range plan.Changes {
+		if reason, ok := skipped[change.Name]; ok && change.Kind == "XREF" {
+			plan.SkippedXrefs = append(plan.SkippedXrefs, change.Name+"："+reason)
+			continue
+		}
+		changes = append(changes, change)
+	}
+	plan.Changes = changes
+}
+
+func verifySelectedTargets(plan *Plan, raw string) error {
+	selected := make(map[string]string)
+	for _, line := range strings.Split(raw, "\n") {
+		fields := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(fields) == 3 && fields[0] == "XREF_TARGET" {
+			name, target := unesc(fields[1]), unesc(fields[2])
+			if previous, ok := selected[name]; ok && previous != target {
+				return fmt.Errorf("参照 %s 返回了多个实际候选", name)
+			}
+			selected[name] = target
+		}
+	}
+	for i := range plan.Changes {
+		change := &plan.Changes[i]
+		if len(change.FrameCandidates) == 0 {
+			continue
+		}
+		target := selected[change.Name]
+		match := false
+		for _, candidate := range change.FrameCandidates {
+			if canonicalXref(target) == canonicalXref(candidate) {
+				change.New, match = candidate, true
+				break
+			}
+		}
+		if !match {
+			return fmt.Errorf("参照 %s 未报告有效的选中图框", change.Name)
+		}
+	}
+	return nil
+}
+
+func applyPlan(ctx context.Context, console, core, outdir string, p *Plan) (output string, failure error) {
 	if len(p.Changes) == 0 {
 		return "", errors.New("没有待写入变更")
 	}
@@ -1054,7 +1217,7 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 		return "", errors.New("扫描后原图已发生变化，拒绝执行")
 	}
 	var dst string
-	if (p.Scan.XrefReported && hasXrefChange(p.Changes)) || requiresSiblingCopy(p) {
+	if (p.Scan.XrefReported && hasXrefChange(p.Changes)) || requiresSiblingCopy(*p) {
 		dst, e = siblingOutputPath(p.Scan.Source)
 	} else {
 		dst, e = safeOutputPath(outdir, p.Scan.Source)
@@ -1065,27 +1228,45 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if e = copyFile(p.Scan.Source, dst); e != nil {
 		return "", e
 	}
-	isok := false
 	defer func() {
-		if !isok {
-			review := strings.TrimSuffix(dst, ".dwg") + "_NEEDS_REVIEW_" + newToken() + ".dwg"
-			if os.Rename(dst, review) == nil {
+		if failure == nil {
+			return
+		}
+		review, err := numberedCopyPath(filepath.Dir(dst), p.Scan.Source, "_待复核")
+		if err == nil {
+			// Exclusive creation prevents overwriting an existing review copy.
+			err = copyFile(dst, review)
+			if err == nil {
 				output = review
+				err = os.Remove(dst)
 			}
+		}
+		if err != nil {
+			failure = fmt.Errorf("%w；移动到待复核副本时出错：%v", failure, err)
 		}
 	}()
 	raw, e := runConsole(ctx, console, dst, "APPLY", core, p.Changes)
 	if e != nil {
 		return dst, e
 	}
+	omitSkippedXrefs(p, raw)
+	if len(p.Changes) == 0 && len(p.SkippedXrefs) > 0 && strings.Contains(raw, "RESULT\tSKIPPED") {
+		if err := os.Remove(dst); err != nil {
+			return dst, err
+		}
+		return "", nil
+	}
 	if !strings.Contains(raw, "SAVED\tCOMMAND_COMPLETED") || !strings.Contains(raw, "RESULT\tAPPLIED") {
 		return dst, errors.New("AutoCAD 未确认保存：" + trimStr(raw, 700))
+	}
+	if err := verifySelectedTargets(p, raw); err != nil {
+		return dst, err
 	}
 	post, e := scanFile(ctx, console, dst, core)
 	if e != nil {
 		return dst, e
 	}
-	errs := verifyPlan(p, post)
+	errs := verifyPlan(*p, post)
 	if len(errs) > 0 {
 		return dst, fmt.Errorf("重开回读失败：%s", strings.Join(errs[:min(len(errs), 8)], "; "))
 	}
@@ -1096,7 +1277,8 @@ func applyPlan(ctx context.Context, console, core, outdir string, p Plan) (outpu
 	if after != p.Scan.Checksum {
 		return dst, errors.New("处理期间源 DWG 变化，已将副本隔离")
 	}
-	isok = true
+	p.VerifiedFrames, p.FrameError, p.VerifiedChecksum = post.ModelFrames, post.FrameError, post.Checksum
+	removeRedundantDrawingBackup(drawingBackupPath(dst), p.Scan.Checksum)
 	return dst, nil
 }
 func plotRisks(s Scan, expected string) []string {
@@ -1161,9 +1343,12 @@ func saveSummaryCSV(path string, rows [][]string) error {
 	w.Flush()
 	return w.Error()
 }
+
+var generatedCopySuffix = regexp.MustCompile(`_(修复|待复核)(_[0-9]{4})?\.dwg$`)
+
 func safeDWG(path string) bool {
 	l := strings.ToLower(filepath.Base(path))
-	return strings.HasSuffix(l, ".dwg") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review")
+	return strings.HasSuffix(l, ".dwg") && !strings.HasPrefix(l, ".cdrp_scan_") && !strings.Contains(l, "_cdrp_fixed") && !strings.Contains(l, "_needs_review") && !generatedCopySuffix.MatchString(l)
 }
 func discoverDWG(folder string, rec bool) ([]string, error) {
 	st, e := os.Stat(folder)
@@ -1174,7 +1359,7 @@ func discoverDWG(folder string, rec bool) ([]string, error) {
 	if rec {
 		e = filepath.WalkDir(folder, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
-				return nil
+				return err
 			}
 			if d.IsDir() {
 				if strings.EqualFold(d.Name(), "CDRP_OUTPUT") {
@@ -1197,6 +1382,9 @@ func discoverDWG(folder string, rec bool) ([]string, error) {
 			for _, d := range list {
 				if !d.IsDir() && safeDWG(d.Name()) {
 					out = append(out, filepath.Join(folder, d.Name()))
+					if len(out) > 50000 {
+						return nil, errors.New("文件数量超出 50000 张安全上限")
+					}
 				}
 			}
 		}

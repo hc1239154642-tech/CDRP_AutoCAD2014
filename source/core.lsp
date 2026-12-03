@@ -1,4 +1,4 @@
-; CAD Drawing Repair Pro / AutoCAD 2014 / TEST 0.1.5
+; CAD Drawing Repair Pro / AutoCAD 2014 / R3 FIELD TEST
 ; Core-console compatible: NO ActiveX, no vla-, no vlax- calls.
 ; Supported write: local SHX STYLE main/big, simple TEXT/MTEXT/ATTRIB/ATTDEF.
 ; XREF direct Saved Path supports guarded -XREF Path (interactive testing needed).
@@ -50,19 +50,68 @@
         ((wcmatch (strcase name) "*PAPER_SPACE*") "PAPER")
         (T (strcat "BLOCK:" name))))
 
-(defun cdrp:text-or-unknown (ed owner / typ han txt width)
+(defun cdrp:subclasses (ed / item out value)
+  (setq out "")
+  (foreach item ed
+    (if (and (= (car item) 100) (= (type (cdr item)) 'STR))
+      (progn
+        (setq value (cdr item))
+        (setq out (strcat out (if (= out "") "" ",") value)))))
+  out)
+
+(defun cdrp:xdata-apps (en / data item out value)
+  (setq out "")
+  (setq data (vl-catch-all-apply 'entget (list en '("*"))))
+  (if (not (vl-catch-all-error-p data))
+    (foreach item data
+      (if (= (car item) 1001)
+        (progn
+          (setq value (cdr item))
+          (if (= (type value) 'STR)
+            (setq out (strcat out (if (= out "") "" ",") value)))))))
+  out)
+
+(defun cdrp:proxy-bytes (ed / item total hex-length valid)
+  ; DXF 310 values are hexadecimal text: two characters represent one byte.
+  (setq total 0 valid T)
+  (foreach item ed
+    (if (= (car item) 310)
+      (if (= (type (cdr item)) 'STR)
+        (progn
+          (setq hex-length (strlen (cdr item)))
+          (if (= (rem hex-length 2) 0)
+            (setq total (+ total (fix (/ hex-length 2.0))))
+            (setq valid nil)))
+        (setq valid nil))))
+  (if valid (itoa total) "UNKNOWN"))
+
+(defun cdrp:text-or-unknown (ed owner en / typ han txt width cls apps bytes reason)
   (setq typ (cdr (assoc 0 ed)) han (cdr (assoc 5 ed)))
   (cond
     ((member typ '("TEXT" "MTEXT" "ATTRIB" "ATTDEF"))
       (if (and (= typ "MTEXT") (assoc 3 ed))
-        (cdrp:log (list "UNSUPPORTED" owner han typ "MULTICHUNK_MTEXT_SCAN_ONLY"))
+        (cdrp:log (list "UNSUPPORTED" owner han typ
+                        (cdrp:subclasses ed) (cdrp:xdata-apps en)
+                        (cdrp:proxy-bytes ed) "MULTICHUNK_MTEXT_SCAN_ONLY"))
         (progn
           (setq txt (cdr (assoc 1 ed)) width (cdr (assoc 41 ed)))
           (cdrp:log (list "TEXT" owner han typ txt
                           (if width (rtos width 2 12) "") typ)))))
     ((or (= typ "ACAD_TABLE") (= typ "ACAD_PROXY_ENTITY")
          (wcmatch typ "TCH_*,AEC_*"))
-      (cdrp:log (list "UNSUPPORTED" owner han typ "CUSTOM_OR_TABLE_OBJECT_SCAN_ONLY")))))
+      (setq cls (cdrp:subclasses ed)
+            apps (cdrp:xdata-apps en)
+            bytes (cdrp:proxy-bytes ed)
+            reason (cond ((= typ "ACAD_TABLE") "TABLE_READ_ONLY")
+                         ((and (= typ "ACAD_PROXY_ENTITY")
+                               (or (wcmatch (strcase cls) "*TCH*,*TIANZHENG*")
+                                   (wcmatch (strcase apps) "*TCH*,*TIANZHENG*")))
+                          "TIANZHENG_PROXY_READ_ONLY")
+                         ((= typ "ACAD_PROXY_ENTITY") "PROXY_READ_ONLY")
+                         ((wcmatch typ "TCH_*") "TIANZHENG_OBJECT_READ_ONLY")
+                         ((wcmatch typ "AEC_*") "AEC_OBJECT_READ_ONLY")
+                         (T "CUSTOM_OBJECT_READ_ONLY")))
+      (cdrp:log (list "UNSUPPORTED" owner han typ cls apps bytes reason)))))
 
 (defun cdrp:num (ed code default)
   (if (assoc code ed) (rtos (cdr (assoc code ed)) 2 12) default))
@@ -109,8 +158,8 @@
           (setq ed (entget en) typ (cdr (assoc 0 ed)))
           (if (= typ "ENDBLK")
             (setq en nil)
-            (progn (cdrp:text-or-unknown ed owner)
-                   (cdrp:insert-report ed owner)
+            (progn (cdrp:text-or-unknown ed owner en)
+                    (cdrp:insert-report ed owner)
                    (setq en (entnext en)))))))
     (setq entry (tblnext "BLOCK"))))
 
@@ -155,6 +204,7 @@
   (cdrp:styles)
   (cdrp:font-candidates)
   (cdrp:blocks)
+  (cdrp:log (list "PLOT_MODE" (if (= (getvar "PSTYLEMODE") 1) "ctb" "stb")))
   (cdrp:log (list "RESULT" "SCANNED"))
   T)
 
@@ -221,7 +271,7 @@
            (cdrp:log (list "TEXT_CHANGED" han typ (nth 2 rule) val)) T)
     nil))
 
-(defun cdrp:xref-check (rule / name typ old new data flags)
+(defun cdrp:xref-check (rule / name typ old new data flags size-check)
   (setq name (nth 0 rule) typ (nth 1 rule) old (nth 2 rule) new (nth 3 rule)
         data (tblsearch "BLOCK" name)
         flags (if data (cdr (assoc 70 data)) 0))
@@ -232,22 +282,50 @@
         ((/= (cdrp:str (cdr (assoc 1 data))) old) "XREF_PATH_CHANGED_FROM_SCAN")
         ((/= (strcase (vl-filename-extension new)) ".DWG") "XREF_TARGET_NOT_DWG")
         ((not (findfile new)) "XREF_TARGET_NOT_FOUND")
-        (T nil)))
+        (T
+          (setq size-check (cdrp_xref_check_size name new))
+          (cond ((= size-check "OK") nil) (size-check size-check) (T "XREF_FRAME_SIZE_UNKNOWN")))))
+
+; Match all candidates before writing. Unmeasurable candidates prevent a
+; unique match, since they could also have the original frame's dimensions.
+(defun cdrp:xref-select (rule / prefix candidate candidate-rule why matched count unknown mismatch fatal)
+  (setq prefix (list (nth 0 rule) (nth 1 rule) (nth 2 rule)) count 0)
+  (foreach candidate (cdddr rule)
+    (setq candidate-rule (append prefix (list candidate))
+          why (cdrp:xref-check candidate-rule))
+    (cond
+      ((not why) (setq matched candidate-rule count (1+ count)))
+      ((wcmatch why "XREF_FRAME_SIZE_UNKNOWN*") (setq unknown why))
+      ((wcmatch why "XREF_FRAME_SIZE_MISMATCH*") (setq mismatch why))
+      (T (setq fatal why))))
+  (cond
+    (fatal fatal)
+    ((> count 1) "XREF_FRAME_SIZE_AMBIGUOUS")
+    (unknown unknown)
+    ((= count 1) matched)
+    (T (if mismatch mismatch "XREF_FRAME_SIZE_UNKNOWN"))))
 
 ; 2014 documented -XREF Path option, changes only the saved path of the
 ; existing XREF definition. No detach/attach, no transform modifications.
-(defun cdrp:apply-xref (rule / name old new result data)
+(defun cdrp:apply-xref (rule / name old new data saved)
   (setq name (nth 0 rule) old (nth 2 rule) new (nth 3 rule))
-  (setq result (vl-catch-all-apply 'command (list "_.-XREF" "_Path" name new)))
-  (setq data (tblsearch "BLOCK" name))
-  (if (or (vl-catch-all-error-p result)
-          (null data)
-          (/= (strcase (cdrp:str (cdr (assoc 1 data)))) (strcase new)))
+  ; AutoCAD 2014 requires COMMAND to be called directly from this function.
+  ; cdrp:run catches errors from cdrp:apply and records a failed result.
+  (command "_.-XREF" "_Path" name new)
+  (setq data (tblsearch "BLOCK" name)
+        saved (cdrp:str (cdr (assoc 1 data))))
+  ; CAD may normalize the requested path. The controller verifies its
+  ; destination after reopen before marking this copy successful.
+  (if (or (null data)
+          (= saved "")
+          (and (= saved old) (/= (strcase saved) (strcase new))))
     (progn (cdrp:log (list "ERROR" "XREF_REPATH_NOT_CONFIRMED" name)) nil)
-    (progn (cdrp:log (list "XREF_CHANGED" name old new)) T)))
+    (progn
+      (cdrp:log (list "XREF_TARGET" name new))
+      (cdrp:log (list "XREF_CHANGED" name old saved)) T)))
 
 ; Validate the COMPLETE batch before any entmod. Save only if all edits succeed.
-(defun cdrp:apply (font-rules text-rules xref-rules / rule why ok)
+(defun cdrp:apply (font-rules text-rules xref-rules / rule why ok eligible changed)
   (setq ok T)
   (foreach rule font-rules
     (setq why (cdrp:font-check rule))
@@ -256,15 +334,20 @@
     (setq why (cdrp:text-check rule))
     (if why (progn (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
   (foreach rule xref-rules
-    (setq why (cdrp:xref-check rule))
-    (if why (progn (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
-  (if ok
+    (setq why (cdrp:xref-select rule))
+    (cond
+      ((listp why) (setq eligible (cons why eligible)))
+      ((wcmatch why "XREF_FRAME_SIZE_*")
+       (cdrp:log (list "XREF_SKIPPED" (nth 0 rule) why)))
+      (T (cdrp:log (list "ERROR" why (nth 0 rule))) (setq ok nil))))
+  (setq changed (or font-rules text-rules eligible))
+  (if (and ok changed)
     (progn
       (foreach rule font-rules
         (if (not (cdrp:apply-font rule)) (setq ok nil)))
       (foreach rule text-rules
         (if (not (cdrp:apply-text rule)) (setq ok nil)))
-      (foreach rule xref-rules
+      (foreach rule (reverse eligible)
         (if (and ok (not (cdrp:apply-xref rule))) (setq ok nil)))
       (if ok
         (progn
@@ -273,7 +356,7 @@
             (cdrp:log (list "SAVED" "COMMAND_COMPLETED"))
             (progn (cdrp:log (list "ERROR" "DRAWING_STILL_MODIFIED_AFTER_SAVE"))
                    (setq ok nil)))))))
-  (cdrp:log (list "RESULT" (if ok "APPLIED" "FAILED")))
+  (cdrp:log (list "RESULT" (cond ((not ok) "FAILED") (changed "APPLIED") (T "SKIPPED"))))
   ok)
 
 ; The user-facing CDRP_SCAN command also works in interactive AutoCAD 2014.
@@ -307,9 +390,15 @@
       result)))
 
 (defun c:CDRP_SCAN (/ report)
-  (setq report (strcat (getvar "DWGPREFIX") (getvar "DWGNAME") ".cdrp.tsv"))
-  (cdrp:run "SCAN" report '() '() '())
+  ; A scan report is later bound to the saved DWG path/hash by the controller.
+  ; Never scan an unsaved in-memory document and label it as the on-disk file.
+  (if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))
+    (princ "\nCDRP STOP: drawing has unsaved changes. Save DWG first, then run CDRP_SCAN again.")
+    (progn
+      (setq report (strcat (getvar "DWGPREFIX") (getvar "DWGNAME") ".cdrp.tsv"))
+      (cdrp:run "SCAN" report '() '() '())
+      (princ "\nCDRP: import this scan report only for the saved DWG.")))
   (princ))
 
-(princ "\nCDRP AutoCAD 2014 TEST 0.1.5 loaded. Command: CDRP_SCAN")
+(princ "\nCDRP AutoCAD 2014 R3 FIELD TEST loaded. Command: CDRP_SCAN")
 (princ)

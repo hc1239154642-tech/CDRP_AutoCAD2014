@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -167,8 +169,12 @@ func TestSiblingOutputPreservesSourceAndDirectory(t *testing.T) {
 	if err := copyFile(src, p); err != nil {
 		t.Fatal(err)
 	}
+	backup := filepath.Join(root, "structure_修复_0002.bak")
+	if err := os.WriteFile(backup, []byte("PREVIOUS"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	second, err := siblingOutputPath(src)
-	if err != nil || second == p {
+	if err != nil || filepath.Base(second) != "structure_修复_0003.dwg" {
 		t.Fatalf("collision: %s", second)
 	}
 	b, _ := os.ReadFile(src)
@@ -271,7 +277,9 @@ func TestDiscoverRecursiveAndExcludeCopies(t *testing.T) {
 	os.Mkdir(filepath.Join(root, "sub"), 0700)
 	os.WriteFile(filepath.Join(root, "a.dwg"), []byte("a"), 0600)
 	os.WriteFile(filepath.Join(root, "sub", "b.DWG"), []byte("b"), 0600)
-	os.WriteFile(filepath.Join(root, "a_CDRP_FIXED.dwg"), []byte("x"), 0600)
+	for _, name := range []string{"a_CDRP_FIXED.dwg", "a_修复.dwg", "a_待复核_0002.DWG", ".CDRP_SCAN_orphan.dwg"} {
+		os.WriteFile(filepath.Join(root, name), []byte("x"), 0600)
+	}
 	a, _ := discoverDWG(root, true)
 	b, _ := discoverDWG(root, false)
 	if len(a) != 2 || len(b) != 1 {
@@ -341,6 +349,9 @@ func TestHTTPFilesAddAndDeleteDoesNotDeleteDisk(t *testing.T) {
 
 func fakeConsole(t *testing.T, folder string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX Python shebang fixture requires Linux; Windows exercises native GBK and ACP rejection separately")
+	}
 	if _, e := exec.LookPath("python3"); e != nil {
 		t.Skip("Python mock unavailable")
 	}
@@ -369,6 +380,7 @@ else:
 	}
 	return path
 }
+
 func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	root := t.TempDir()
 	console := fakeConsole(t, root)
@@ -388,7 +400,7 @@ func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	if len(plan.Changes) != 1 {
 		t.Fatal(plan)
 	}
-	dest, e := applyPlan(context.Background(), console, "core.lsp", filepath.Join(root, "output"), plan)
+	dest, e := applyPlan(context.Background(), console, "core.lsp", filepath.Join(root, "output"), &plan)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -547,6 +559,34 @@ func TestM06DownloadIsAuthProtectedAndAscii(t *testing.T) {
 	}
 }
 
+func TestM06AdvancedDownloadIsGuarded(t *testing.T) {
+	handler := newAppServer("secret", "core.lsp").route()
+	for _, tc := range []struct {
+		mode, key string
+		status    int
+	}{
+		{"advanced", "", http.StatusUnauthorized},
+		{"unknown", "secret", http.StatusBadRequest},
+		{"advanced", "secret", http.StatusOK},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/m06-script?mode="+tc.mode, nil)
+		req.Header.Set("X-CDRP-Key", tc.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Fatalf("%s: got %d, want %d", tc.mode, rec.Code, tc.status)
+		}
+		if rec.Code == http.StatusOK {
+			body := rec.Body.String()
+			guard, startup := strings.Index(body, `(getvar "ACADVER")`), strings.Index(body, "(vl-load-com)")
+			if guard < 0 || startup <= guard || !strings.Contains(body, "c:CDRP_M06_ADVANCED") ||
+				!strings.Contains(rec.Header().Get("Content-Disposition"), "CDRP_2018_M06_ADVANCED_TEST.lsp") {
+				t.Fatal("advanced download lacks host guard or command entry point")
+			}
+		}
+	}
+}
+
 // Regression for the actual 7/7 SCAN_FAILED incident: AutoCAD may touch the
 // drawing passed to Core Console even during a nominally read-only scan.
 // The program must scan a disposable snapshot and leave the original pristine.
@@ -626,5 +666,288 @@ func TestXrefChoicesPerDwgAndExactSavedPath(t *testing.T) {
 	p3, err := makePlan(scan1, nil, nil, opts)
 	if err != nil || len(p3.Changes) != 0 || len(p3.Warnings) == 0 {
 		t.Fatalf("stale saved path accepted %+v %v", p3, err)
+	}
+}
+
+func TestM06ExtendedFrameDownload(t *testing.T) {
+	handler := newAppServer("secret", "core.lsp").route()
+	for _, test := range []struct {
+		query, key, filename, long, short string
+		status                            int
+	}{
+		{"base=A2&quarters=1", "", "", "", "", 401},
+		{"base=A4&quarters=2", "secret", "", "", "", 400},
+		{"base=A2&quarters=9", "secret", "", "", "", 400},
+		{"base=A0&quarters=8", "secret", "CDRP_A0_3567x841mm.dxf", "3567", "841", 200},
+		{"base=A1&quarters=5", "secret", "CDRP_A1_1892.25x594mm.dxf", "1892.25", "594", 200},
+		{"base=A2&quarters=2", "secret", "CDRP_A2_891x420mm.dxf", "891", "420", 200},
+		{"base=A3&quarters=1", "secret", "CDRP_A3_525x297mm.dxf", "525", "297", 200},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/m06-frame?"+test.query, nil)
+		req.Header.Set("X-CDRP-Key", test.key)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != test.status {
+			t.Fatalf("%s: status %d, want %d", test.query, rec.Code, test.status)
+		}
+		if test.status != 200 {
+			continue
+		}
+		body := strings.ReplaceAll(rec.Body.String(), "\r\n", "\n")
+		if !strings.Contains(rec.Header().Get("Content-Disposition"), test.filename) ||
+			strings.Count(body, "\n 10\n"+test.long+"\n") < 2 ||
+			strings.Count(body, "\n 20\n"+test.short+"\n") < 2 {
+			t.Fatalf("%s: wrong frame name or geometry", test.query)
+		}
+	}
+}
+
+func TestM06CatalogUsesCommonStylesAndDeviceDimensions(t *testing.T) {
+	state := nativePlotState{}
+	first := "DEVICE\tRFdHIFRvIFBERi5wYzM=\nSTYLE_MODE\tctb\nSTYLE\tbW9uby5jdGI=\nMEDIA\tQTI=\tQTI=\t420\t891\nCOMPLETE"
+	if err := mergePlotCatalog(&state, first, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Media) != 1 || state.Media[0].Width != 420 || state.Media[0].Height != 891 || len(state.Styles) != 1 {
+		t.Fatalf("unexpected catalog: %+v", state)
+	}
+	if err := mergePlotCatalog(&state, "STYLE_MODE\tstb\nSTYLE\tbW9uby5zdGI=\nCOMPLETE", false); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Devices) != 1 || len(state.Media) != 1 || len(state.Styles) != 0 || len(state.Modes) != 2 {
+		t.Fatalf("unexpected mixed style catalog: %+v", state)
+	}
+}
+
+func TestM06CatalogKeepsMediaWithPendingStyleModes(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		request nativePlotRequest
+		styles  []string
+	}{
+		{"single probed drawing", nativePlotRequest{}, []string{"mono.ctb"}},
+		{"mixed modes", nativePlotRequest{styleModes: []string{"ctb", "stb"}}, nil},
+		{"pending drawings", nativePlotRequest{styleModesPending: true}, nil},
+		{"known style mode", nativePlotRequest{styleModes: []string{"stb"}}, []string{"mono.stb"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := nativePlotState{
+				Devices: []string{"DWG To PDF.pc3"},
+				Media:   []plotMedia{{Name: "A2", Width: 594, Height: 420}},
+				Modes:   []string{"ctb"},
+				Styles:  []string{"mono.ctb", "mono.stb"},
+			}
+			filterPlotStyles(&state, tc.request)
+			if !slices.Equal(state.Styles, tc.styles) || state.StyleModesPending != tc.request.styleModesPending ||
+				len(state.Devices) != 1 || len(state.Media) != 1 {
+				t.Fatalf("unexpected catalog: %+v", state)
+			}
+		})
+	}
+}
+
+func TestSharedScanCanReplanWithoutCoreConsole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "drawing.dwg")
+	app := newAppServer("secret", "core.lsp")
+	app.console = filepath.Join(filepath.Dir(path), "accoreconsole.exe")
+	app.state.ScanToken = "scan"
+	raw := "PLOT_MODE\tctb\nPLOT_LAYOUT\tA2\nTEXT\tMODEL\tAB\tTEXT\tOLD\t1\tTEXT\nRESULT\tSCANNED\n"
+	scan, err := parseScan(path, raw, "source-checksum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.drawingScans = map[string]Scan{pathKey(path): scan}
+	app.state.Previews = []Preview{{Source: path}}
+	body, err := json.Marshal(map[string]any{"scan_token": "scan", "config": RequestPlan{
+		Console: app.console, Files: []string{path}, Options: Options{Width: 1, Model: true},
+		TextRules: []TextRule{{Old: "OLD", New: "NEW"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/replan", strings.NewReader(string(body)))
+	req.Header.Set("X-CDRP-Key", "secret")
+	rec := httptest.NewRecorder()
+	app.route().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || app.state.Token == "" || app.state.ScanToken != "scan" ||
+		app.state.Changed != 1 || app.plans[0].Scan.Checksum != "source-checksum" ||
+		app.state.Previews[0].PlotStyleMode != "ctb" || app.state.Previews[0].PlotLayouts[0] != "A2" {
+		t.Fatalf("replan: %d %s %+v", rec.Code, rec.Body, app.state)
+	}
+}
+
+func TestFontTargetsDistinguishSameBasenameInDifferentFolders(t *testing.T) {
+	old, target := "C:/old/font.shx", "C:/new/font.shx"
+	scan := Scan{Styles: []Style{{Name: "MAIN", Main: old, MainStatus: "MISSING_SHX", Dependency: "LOCAL"}}}
+	plan, err := makePlan(scan, []FontRule{{Role: "MAIN", Source: old, Target: target}}, nil, Options{Width: 1, OnlyMissing: true})
+	if err != nil || len(plan.Changes) != 1 {
+		t.Fatalf("plan=%+v error=%v", plan, err)
+	}
+	if len(verifyPlan(plan, scan)) == 0 {
+		t.Fatal("wrong same-basename font accepted")
+	}
+	post := scan
+	post.Styles = append([]Style(nil), scan.Styles...)
+	post.Styles[0].Main = target
+	if fail := verifyPlan(plan, post); len(fail) != 0 {
+		t.Fatal(fail)
+	}
+}
+
+func TestM06FramesScanReport(t *testing.T) {
+	report := "FRAME\t10\tXREF\tQTI=\t0\t0\t594\t420\tMillimeters\n" +
+		"FRAME\t11\tPOLYLINE\t\t0\t0\t594\t420\tMillimeters\n" +
+		"FRAME\t20\tPOLYLINE\t\t1000\t0\t2039.5\t420\tMillimeters\n" +
+		"FRAME\t30\tBLOCK\t\tNaN\t0\t100\t100\tMillimeters\nCOMPLETE"
+	raw, err := mergeXrefReport("RESULT\tSCANNED", report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := parseScan("host.dwg", raw, "checksum")
+	if err != nil || len(scan.ModelFrames) != 2 {
+		t.Fatalf("frames=%+v error=%v", scan.ModelFrames, err)
+	}
+	if scan.ModelFrames[0].Paper != "A2" || scan.ModelFrames[1].Paper != "A2+0.75" {
+		t.Fatal(scan.ModelFrames)
+	}
+	if actual := matchFramePaper(420, 1039.5); actual != "A2+0.75" {
+		t.Fatalf("portrait: %s", actual)
+	}
+	if actual := matchFramePaper(430, 1039.5); actual != "" {
+		t.Fatalf("nonstandard short edge was classified: %s", actual)
+	}
+}
+
+func TestM06RejectsTruncatedPDF(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plot.pdf")
+	for _, test := range []struct {
+		body  string
+		valid bool
+	}{
+		{"%PDF-1.4\ntruncated", false},
+		{"not a PDF\n%%EOF\n", false},
+		{"%PDF-1.4\n%%EOF\r\n", true},
+	} {
+		if err := os.WriteFile(path, []byte(test.body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if validPlotPDF(path) != test.valid {
+			t.Fatalf("wrong PDF response: %q", test.body)
+		}
+	}
+}
+
+func TestCoreConsoleSharedScanReadsManagedLayouts(t *testing.T) {
+	lisp, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToUpper(string(lisp)), "(LAYOUTLIST") {
+		t.Fatal("AutoCAD 2014 Core Console does not expose LAYOUTLIST")
+	}
+	raw, err := mergeXrefReport("PLOT_MODE\tctb\nRESULT\tSCANNED", "PLOT_LAYOUT_NAME\t57K+5Zu+QQ==\r\nCOMPLETE\r\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := parseScan("host.dwg", raw, "hash")
+	if err != nil || scan.PlotStyleMode != "ctb" || len(scan.PlotLayouts) != 1 ||
+		scan.PlotLayouts[0] != decodeXrefField("57K+5Zu+QQ==") {
+		t.Fatalf("scan=%+v error=%v", scan, err)
+	}
+}
+
+func TestModelFramesUseOuterBorderForEachXrefInsertion(t *testing.T) {
+	outerA := modelFrame{Handle: "69838", Kind: "XREF", MinX: -16285, MinY: 206262, MaxX: 43115, MaxY: 248262}
+	innerA := modelFrame{Handle: "69838", Kind: "XREF", MinX: -13285, MinY: 207262, MaxX: 42115, MaxY: 247262}
+	outerB := modelFrame{Handle: "69839", Kind: "XREF", MinX: -75685, MinY: 206262, MaxX: -16285, MaxY: 248262}
+	innerB := modelFrame{Handle: "69839", Kind: "XREF", MinX: -72685, MinY: 207262, MaxX: -17285, MaxY: 247262}
+	frames := sortModelFrames([]modelFrame{innerA, outerA, outerB, innerB})
+	if len(frames) != 2 || frames[0] != outerB || frames[1] != outerA {
+		t.Fatalf("expected one outer outline per insertion, got %+v", frames)
+	}
+}
+
+func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
+	core, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := strings.ReplaceAll(string(core), "\r\n", "\n")
+	start := strings.Index(source, "(defun c:CDRP_SCAN")
+	if start < 0 {
+		t.Fatal("interactive CDRP_SCAN command is missing")
+	}
+	end := strings.Index(source[start:], "\n(princ")
+	if end < 0 {
+		t.Fatal("interactive CDRP_SCAN command boundary is missing")
+	}
+	body := source[start : start+end]
+	guard := strings.Index(body, `(if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))`)
+	report := strings.Index(body, "(setq report")
+	scan := strings.Index(body, `(cdrp:run "SCAN"`)
+	if guard < 0 || report < 0 || scan < 0 || guard > report || guard > scan {
+		t.Fatal("CDRP_SCAN must reject unsaved drawings before creating or writing the scan report")
+	}
+}
+
+func TestM03ProxyMetadataIsPreservedByScanParser(t *testing.T) {
+	raw := "BEGIN\tCDRP\tSCAN\n" +
+		"UNSUPPORTED\tMODEL\tA1\tACAD_PROXY_ENTITY\tAcDbEntity,AcDbProxyEntity\tTCH_Architectural\t128\tTIANZHENG_PROXY_READ_ONLY\n" +
+		"RESULT\tSCANNED\n"
+	scan, err := parseScan("fixture.dwg", raw, "fixture-sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scan.Unsupported) != 1 {
+		t.Fatalf("expected one read-only proxy diagnostic, got %+v", scan.Unsupported)
+	}
+	for _, want := range []string{"ACAD_PROXY_ENTITY", "TCH_Architectural", "128", "TIANZHENG_PROXY_READ_ONLY"} {
+		if !strings.Contains(scan.Unsupported[0], want) {
+			t.Fatalf("proxy diagnostic lost %q: %s", want, scan.Unsupported[0])
+		}
+	}
+}
+
+func TestM03ProxyDiagnosticsAreReadOnlyAndVisible(t *testing.T) {
+	core, err := assets.ReadFile("core.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := string(core)
+	for _, marker := range []string{
+		"(defun cdrp:subclasses",
+		"(defun cdrp:xdata-apps",
+		"(defun cdrp:proxy-bytes",
+		"TIANZHENG_PROXY_READ_ONLY",
+		"PROXY_READ_ONLY",
+		"AEC_OBJECT_READ_ONLY",
+		"(fix (/ hex-length 2.0))",
+		`(if valid (itoa total) "UNKNOWN")`,
+		"(cdrp:text-or-unknown ed owner en)",
+	} {
+		if !strings.Contains(source, marker) {
+			t.Fatalf("M03 diagnostic contract missing %q", marker)
+		}
+	}
+	start := strings.Index(source, "(defun cdrp:subclasses")
+	if start < 0 {
+		t.Fatal("M03 read-only helper block is missing")
+	}
+	end := strings.Index(source[start:], "(defun cdrp:num")
+	if end < 0 {
+		t.Fatal("M03 read-only helper block boundary is missing")
+	}
+	helpers := strings.ToLower(source[start : start+end])
+	for _, forbidden := range []string{"entmod", "entdel", "(command"} {
+		if strings.Contains(helpers, forbidden) {
+			t.Fatalf("M03 read-only diagnostic helpers contain mutation call %q", forbidden)
+		}
+	}
+	ui, err := assets.ReadFile("ui/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(ui), "只读对象诊断（未修改）") || !strings.Contains(string(ui), "item.unsupported") {
+		t.Fatal("per-drawing UI does not render read-only proxy diagnostics")
 	}
 }

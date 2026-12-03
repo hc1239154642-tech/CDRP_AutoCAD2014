@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ type JobState struct {
 	Current     string      `json:"current"`
 	Error       string      `json:"error"`
 	Token       string      `json:"token"`
+	ScanToken   string      `json:"scan_token"`
 	Previews    []Preview   `json:"previews"`
 	Results     []ResultRow `json:"results"`
 	Changed     int         `json:"changed"`
@@ -39,23 +41,30 @@ type JobState struct {
 	Warnings    int         `json:"warnings"`
 }
 type Preview struct {
-	Source      string          `json:"source"`
-	Status      string          `json:"status"`
-	ChangeCount int             `json:"change_count"`
-	Changes     []Change        `json:"changes"`
-	Warnings    []string        `json:"warnings"`
-	Xrefs       []Xref          `json:"xrefs"`
-	Styles      []Style         `json:"styles"`
-	Candidates  []FontCandidate `json:"candidates"`
-	Unsupported []string        `json:"unsupported"`
-	Risks       []string        `json:"risks"`
+	ModelFrames   []modelFrame    `json:"model_frames"`
+	FrameError    string          `json:"frame_error"`
+	PlotStyleMode string          `json:"plot_style_mode"`
+	PlotLayouts   []string        `json:"plot_layouts"`
+	Source        string          `json:"source"`
+	Status        string          `json:"status"`
+	ChangeCount   int             `json:"change_count"`
+	Changes       []Change        `json:"changes"`
+	Warnings      []string        `json:"warnings"`
+	Xrefs         []Xref          `json:"xrefs"`
+	Styles        []Style         `json:"styles"`
+	Candidates    []FontCandidate `json:"candidates"`
+	Unsupported   []string        `json:"unsupported"`
+	Risks         []string        `json:"risks"`
 }
 type ResultRow struct {
-	Source string `json:"source"`
-	Status string `json:"status"`
-	Output string `json:"output"`
-	Count  int    `json:"count"`
-	Note   string `json:"note"`
+	FrameChecksum string       `json:"-"`
+	ModelFrames   []modelFrame `json:"model_frames,omitempty"`
+	FrameError    string       `json:"frame_error,omitempty"`
+	Source        string       `json:"source"`
+	Status        string       `json:"status"`
+	Output        string       `json:"output"`
+	Count         int          `json:"count"`
+	Note          string       `json:"note"`
 }
 type RequestPlan struct {
 	Console   string     `json:"console"`
@@ -65,17 +74,23 @@ type RequestPlan struct {
 	Options   Options    `json:"options"`
 }
 type RequestApply struct {
-	Token   string      `json:"token"`
-	Output  string      `json:"output"`
-	Confirm string      `json:"confirm"`
-	Config  RequestPlan `json:"config"`
+	Token     string      `json:"token"`
+	ScanToken string      `json:"scan_token"`
+	Output    string      `json:"output"`
+	Confirm   string      `json:"confirm"`
+	Config    RequestPlan `json:"config"`
 }
 type AppServer struct {
 	mu            sync.Mutex
 	key           string
 	core          string
+	l5core        string
+	l5Audits      map[string]L5MeasureAudit
 	files         map[string]string
 	plans         []Plan
+	drawingScans  map[string]Scan
+	nativePlot    nativePlotState
+	plotCatalog   nativePlotState
 	state         JobState
 	busy          bool
 	cancel        context.CancelFunc
@@ -86,7 +101,7 @@ type AppServer struct {
 }
 
 func newAppServer(key, core string) *AppServer {
-	return &AppServer{key: key, core: core, files: map[string]string{}, exitCh: make(chan struct{}), state: JobState{Phase: "idle", Previews: []Preview{}, Results: []ResultRow{}}}
+	return &AppServer{key: key, core: core, files: map[string]string{}, l5Audits: map[string]L5MeasureAudit{}, exitCh: make(chan struct{}), state: JobState{Phase: "idle", Previews: []Preview{}, Results: []ResultRow{}}}
 }
 func (a *AppServer) route() http.Handler {
 	mux := http.NewServeMux()
@@ -106,11 +121,21 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/delete", a.apiDelete)
 	mux.HandleFunc("/api/dirs", a.apiDirs)
 	mux.HandleFunc("/api/prepare", a.apiPrepare)
+	mux.HandleFunc("/api/replan", a.apiReplan)
 	mux.HandleFunc("/api/apply", a.apiApply)
 	mux.HandleFunc("/api/status", a.apiStatus)
 	mux.HandleFunc("/api/cancel", a.apiCancel)
 	mux.HandleFunc("/api/export", a.apiExport)
 	mux.HandleFunc("/api/m06-script", a.apiM06Script)
+	mux.HandleFunc("/api/m06-frame", a.apiM06Frame)
+	mux.HandleFunc("/api/m06-plot", a.apiM06Plot)
+	mux.HandleFunc("/api/l5-measure", a.apiL5Measure)
+	mux.HandleFunc("/api/m04-measured", a.apiM04Measured)
+	mux.HandleFunc("/api/m04-align-preview", a.apiM04AlignPreview)
+	mux.HandleFunc("/api/m06-fusion-plan", a.apiM06FusionPlan)
+	mux.HandleFunc("/api/m06-cross-audit", a.apiM06CrossAudit)
+	mux.HandleFunc("/api/m06-pdf-tool", a.apiM06PDFTool)
+	mux.HandleFunc("/api/m06-pdf-process", a.apiM06PDFProcess)
 	mux.HandleFunc("/api/exit", a.apiExit)
 	return mux
 }
@@ -249,7 +274,7 @@ func (a *AppServer) apiAdd(w http.ResponseWriter, r *http.Request) {
 	candidates := []string{}
 	if st.IsDir() {
 		candidates, e = discoverDWG(p, req.Recursive)
-	} else if safeDWG(p) {
+	} else if safeDWG(p) || verifiedCopyFilename.MatchString(filepath.Base(p)) {
 		candidates = []string{p}
 	} else {
 		jsonError(w, 400, "请选择 DWG 文件或文件夹")
@@ -271,6 +296,8 @@ func (a *AppServer) apiAdd(w http.ResponseWriter, r *http.Request) {
 	a.plans = nil
 	a.planSignature = ""
 	a.state.Token = ""
+	a.state.ScanToken = ""
+	a.drawingScans = nil
 	total := len(a.files)
 	a.mu.Unlock()
 	jsonOut(w, map[string]any{"added": len(candidates), "total": total, "resolved": p})
@@ -315,6 +342,8 @@ func (a *AppServer) apiDelete(w http.ResponseWriter, r *http.Request) {
 	a.plans = nil
 	a.planSignature = ""
 	a.state.Token = ""
+	a.state.ScanToken = ""
+	a.drawingScans = nil
 	jsonOut(w, map[string]any{"ok": true, "total": len(a.files)})
 }
 func (a *AppServer) apiDirs(w http.ResponseWriter, r *http.Request) {
@@ -371,8 +400,8 @@ func (a *AppServer) apiPrepare(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "至少选择 1 张 DWG，最多 50000 张")
 		return
 	}
-	if req.Options.XrefReport && (strings.TrimSpace(req.FontRules) != "" || len(req.TextRules) > 0 || req.Options.Width != 1 || req.Options.XrefOldPath != "" || req.Options.XrefSelector != "") {
-		jsonError(w, 400, "普通图框替换仅接受扫描后勾选的外参")
+	if req.Options.XrefReport && (strings.TrimSpace(req.FontRules) != "" || len(req.TextRules) > 0 || req.Options.Width != 1 || req.Options.XrefOldPath != "" || req.Options.XrefSelector != "" || len(req.Options.XrefChoices) > 0) {
+		jsonError(w, 400, "M04 扫描只读取外参，选择图框后请直接确认生成副本")
 		return
 	}
 	fontRules, e := parseFontRules(req.FontRules)
@@ -422,6 +451,7 @@ func (a *AppServer) apiPrepare(w http.ResponseWriter, r *http.Request) {
 	a.planSignature = signature
 	a.busy = true
 	a.plans = nil
+	a.drawingScans = nil
 	a.expectedFrame = req.Options.ExpectedFrame
 	a.console = req.Console
 	a.state = JobState{Phase: "scanning", Total: len(req.Files), Previews: []Preview{}, Results: []ResultRow{}, Current: "准备扫描"}
@@ -475,7 +505,7 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 		if len(plan.Changes) > 0 {
 			status = "PLANNED"
 		}
-		view := Preview{Source: file, Status: status, Changes: plan.Changes, ChangeCount: len(plan.Changes), Warnings: plan.Warnings, Xrefs: scan.Xrefs, Styles: scan.Styles, Candidates: scan.Candidates, Unsupported: scan.Unsupported, Risks: plotRisks(scan, req.Options.ExpectedFrame)}
+		view := previewForPlan(plan, status, req.Options.ExpectedFrame)
 		views = append(views, view)
 	}
 	a.mu.Lock()
@@ -501,10 +531,112 @@ func (a *AppServer) doPrepare(ctx context.Context, req RequestPlan, fs []FontRul
 		a.state.Error = "所有 DWG 扫描失败，未生成修复计划"
 	} else {
 		a.state.Phase = "preview"
-		a.state.Token = newToken()
+		if req.Options.XrefReport {
+			a.drawingScans = make(map[string]Scan, len(plans))
+			for _, plan := range plans {
+				a.drawingScans[pathKey(plan.Scan.Source)] = plan.Scan
+			}
+			a.state.ScanToken = newToken()
+			a.plans = nil
+		} else {
+			a.state.Token = newToken()
+		}
 	}
 	a.mu.Unlock()
 }
+func previewForPlan(plan Plan, status, expectedFrame string) Preview {
+	scan := plan.Scan
+	return Preview{Source: scan.Source, Status: status, Changes: plan.Changes, ChangeCount: len(plan.Changes),
+		Warnings: plan.Warnings, Xrefs: scan.Xrefs, Styles: scan.Styles, Candidates: scan.Candidates,
+		Unsupported: scan.Unsupported, Risks: plotRisks(scan, expectedFrame),
+		PlotStyleMode: scan.PlotStyleMode, PlotLayouts: scan.PlotLayouts, ModelFrames: scan.ModelFrames, FrameError: scan.FrameError}
+}
+
+func (a *AppServer) apiReplan(w http.ResponseWriter, r *http.Request) {
+	if !a.authorize(w, r) {
+		return
+	}
+	var req struct {
+		ScanToken string      `json:"scan_token"`
+		Config    RequestPlan `json:"config"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	config := req.Config
+	if len(config.Files) == 0 || config.Options.XrefReport ||
+		len(config.Options.XrefChoices) > 0 || config.Options.XrefOldPath != "" {
+		jsonError(w, 400, "请选择图纸并填写文字或字体规则")
+		return
+	}
+	fonts, err := parseFontRules(config.FontRules)
+	if err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+	if err = validateTextRules(config.TextRules); err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+	signature, err := planSignature(config)
+	if err != nil {
+		jsonError(w, 400, err.Error())
+		return
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy || req.ScanToken == "" || req.ScanToken != a.state.ScanToken ||
+		pathKey(config.Console) != pathKey(a.console) {
+		jsonError(w, 409, "没有匹配的图纸扫描结果，请先只读扫描")
+		return
+	}
+	selected := make(map[string]Plan, len(config.Files))
+	var plans []Plan
+	total := 0
+	for _, file := range config.Files {
+		key := pathKey(file)
+		if _, exists := selected[key]; exists {
+			continue
+		}
+		scan, ok := a.drawingScans[key]
+		if !ok {
+			jsonError(w, 409, "所选图纸没有成功的扫描结果："+file)
+			return
+		}
+		plan, err := makePlan(scan, fonts, config.TextRules, config.Options)
+		if err != nil {
+			jsonError(w, 400, file+"："+err.Error())
+			return
+		}
+		selected[key] = plan
+		plans = append(plans, plan)
+		total += len(plan.Changes)
+	}
+	views := append([]Preview(nil), a.state.Previews...)
+	for i, view := range views {
+		key := pathKey(view.Source)
+		if plan, ok := selected[key]; ok {
+			status := "NO_CHANGE"
+			if len(plan.Changes) > 0 {
+				status = "PLANNED"
+			}
+			views[i] = previewForPlan(plan, status, config.Options.ExpectedFrame)
+		} else if scan, ok := a.drawingScans[key]; ok {
+			views[i] = previewForPlan(Plan{Scan: scan}, "NO_CHANGE", "")
+		}
+	}
+	a.plans = plans
+	a.planSignature = signature
+	a.state.Previews = views
+	a.state.Changed = total
+	a.state.Phase = "preview"
+	a.state.Token = newToken()
+	a.state.Error = ""
+	a.state.Current = ""
+	jsonOut(w, map[string]bool{"started": true})
+}
+
 func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 	if !a.authorize(w, r) {
 		return
@@ -536,18 +668,39 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 409, "已有任务运行")
 		return
 	}
-	actualSignature, errSign := planSignature(req.Config)
-	if errSign != nil || actualSignature != a.planSignature {
-		a.mu.Unlock()
-		jsonError(w, 409, "文件选择或替换规则已变更，请重新扫描预览")
-		return
+	var plans []Plan
+	if req.Config.Options.XrefReport {
+		if req.ScanToken == "" || req.ScanToken != a.state.ScanToken ||
+			pathKey(req.Config.Console) != pathKey(a.console) {
+			a.mu.Unlock()
+			jsonError(w, 409, "没有匹配的 M04 扫描结果，请扫描所选图纸的外参")
+			return
+		}
+		var err error
+		plans, err = planScannedXrefs(req.Config, a.drawingScans)
+		if err != nil {
+			a.mu.Unlock()
+			jsonError(w, 400, err.Error())
+			return
+		}
+		a.expectedFrame = req.Config.Options.ExpectedFrame
+		if strings.Contains(a.expectedFrame, "\n") {
+			a.expectedFrame = ""
+		}
+	} else {
+		actualSignature, errSign := planSignature(req.Config)
+		if errSign != nil || actualSignature != a.planSignature {
+			a.mu.Unlock()
+			jsonError(w, 409, "文件选择或替换规则已变更，请重新扫描预览")
+			return
+		}
+		if req.Token == "" || req.Token != a.state.Token || a.state.Phase != "preview" {
+			a.mu.Unlock()
+			jsonError(w, 409, "当前没有有效预览，请重新扫描")
+			return
+		}
+		plans = append([]Plan(nil), a.plans...)
 	}
-	if req.Token == "" || req.Token != a.state.Token || a.state.Phase != "preview" {
-		a.mu.Unlock()
-		jsonError(w, 409, "当前没有有效预览，请重新扫描")
-		return
-	}
-	plans := append([]Plan(nil), a.plans...)
 	if len(plans) == 0 {
 		a.mu.Unlock()
 		jsonError(w, 400, "没有可执行计划")
@@ -569,6 +722,57 @@ func (a *AppServer) apiApply(w http.ResponseWriter, r *http.Request) {
 	go a.doApply(ctx, console, core, output, plans)
 	jsonOut(w, map[string]any{"started": true, "output": output})
 }
+
+// Use only the first scan's verified catalog. applyPlan checks its source
+// checksum immediately before writing and reopens the result after saving.
+func planScannedXrefs(req RequestPlan, scans map[string]Scan) ([]Plan, error) {
+	choices := req.Options.XrefChoices
+	var targets []string
+	seenTargets := make(map[string]bool)
+	for _, line := range strings.Split(req.Options.ExpectedFrame, "\n") {
+		target := cleanUserPath(line)
+		if target == "" {
+			continue
+		}
+		if !filepath.IsAbs(target) || !strings.EqualFold(filepath.Ext(target), ".dwg") {
+			return nil, fmt.Errorf("新图框 B 必须使用完整 DWG 路径：%s", target)
+		}
+		if key := pathKey(target); !seenTargets[key] {
+			seenTargets[key] = true
+			targets = append(targets, target)
+		}
+	}
+	if len(choices) == 0 || len(targets) == 0 {
+		return nil, errors.New("请勾选已扫描的外参，并指定新图框 B 的完整 DWG 路径")
+	}
+	selected := make(map[string]bool, len(req.Files))
+	for _, file := range req.Files {
+		selected[pathKey(file)] = true
+	}
+	byDrawing := make(map[string][]XrefChoice)
+	var order []string
+	for _, choice := range choices {
+		key := pathKey(choice.Source)
+		if !selected[key] || !scans[key].XrefReported {
+			return nil, fmt.Errorf("图纸没有有效的外参扫描记录：%s", choice.Source)
+		}
+		if len(byDrawing[key]) == 0 {
+			order = append(order, key)
+		}
+		byDrawing[key] = append(byDrawing[key], choice)
+	}
+	plans := make([]Plan, 0, len(order))
+	for _, key := range order {
+		options := Options{Width: 1, ExpectedFrame: targets[0], FrameCandidates: targets, XrefReport: true, XrefChoices: byDrawing[key]}
+		plan, err := makePlan(scans[key], nil, nil, options)
+		if err != nil {
+			return nil, fmt.Errorf("%s：%w", scans[key].Source, err)
+		}
+		plans = append(plans, plan)
+	}
+	return plans, nil
+}
+
 func (a *AppServer) endJobFailure(err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -608,9 +812,11 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NO_CHANGE", Note: "没有需要修改的对象"})
 			continue
 		}
-		dst, e := applyPlan(ctx, console, core, out, p)
+		dst, e := applyPlan(ctx, console, core, out, &p)
 		if e != nil {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NEEDS_REVIEW", Output: dst, Count: len(p.Changes), Note: e.Error()})
+		} else if len(p.Changes) == 0 && len(p.SkippedXrefs) > 0 {
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "NO_CHANGE", Note: "保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")})
 		} else if p.Scan.XrefReported && hasXrefChange(p.Changes) {
 			var verified []string
 			for _, change := range p.Changes {
@@ -618,7 +824,11 @@ func (a *AppServer) doApply(ctx context.Context, console, core, out string, plan
 					verified = append(verified, change.Name+" → "+change.New)
 				}
 			}
-			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: "重开验证通过，Found At：\n" + strings.Join(verified, "\n")})
+			note := "重开验证通过，Found At：\n" + strings.Join(verified, "\n")
+			if len(p.SkippedXrefs) > 0 {
+				note += "\n保留原参照路径：\n" + strings.Join(p.SkippedXrefs, "\n")
+			}
+			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "XREF_LOAD_VERIFIED", Output: dst, Count: len(p.Changes), Note: note, ModelFrames: p.VerifiedFrames, FrameError: p.FrameError, FrameChecksum: p.VerifiedChecksum})
 		} else {
 			rows = append(rows, ResultRow{Source: p.Scan.Source, Status: "POSTSCAN_PASSED_NOT_CAD_ACCEPTED", Output: dst, Count: len(p.Changes), Note: "已回读字段核对；仍需 AutoCAD 图形与打印实机复查"})
 		}
@@ -729,12 +939,52 @@ func (a *AppServer) apiM06Script(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GET only", 405)
 		return
 	}
-	data, e := assets.ReadFile("m06_layout_pdf.lsp")
+	var asset, filename string
+	switch r.URL.Query().Get("mode") {
+	case "", "layouts":
+		asset, filename = "m06_layout_pdf.lsp", "CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp"
+	case "advanced":
+		asset, filename = "m06_advanced_2018.lsp", "CDRP_2018_M06_ADVANCED_TEST.lsp"
+	default:
+		jsonError(w, 400, "未知 M06 下载模式")
+		return
+	}
+	data, e := assets.ReadFile(asset)
 	if e != nil {
 		jsonError(w, 500, "M06 源码未嵌入")
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=us-ascii")
-	w.Header().Set("Content-Disposition", `attachment; filename="CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 	w.Write(data)
+}
+
+func (a *AppServer) apiM06Frame(w http.ResponseWriter, r *http.Request) {
+	if !a.authorize(w, r) {
+		return
+	}
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	base := r.URL.Query().Get("base")
+	sizes := map[string][2]int{"A0": {1189, 841}, "A1": {841, 594}, "A2": {594, 420}, "A3": {420, 297}}
+	size, known := sizes[base]
+	quarters, err := strconv.Atoi(r.URL.Query().Get("quarters"))
+	if !known || err != nil || quarters < 0 || quarters > 8 {
+		jsonError(w, http.StatusBadRequest, "请选择 A0 至 A3 及 0 至 2 倍加长档位")
+		return
+	}
+	length := float64(size[0]*(4+quarters)) / 4
+	short := size[1]
+	lengthText := strconv.FormatFloat(length, 'f', -1, 64)
+	data, err := assets.ReadFile("m06_frame_template.dxf")
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "图框模板未嵌入")
+		return
+	}
+	filename := fmt.Sprintf("CDRP_%s_%sx%dmm.dxf", base, lengthText, short)
+	w.Header().Set("Content-Type", "application/dxf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	fmt.Fprint(w, strings.NewReplacer("98765.125", lengthText, "87654.375", strconv.Itoa(short)).Replace(string(data)))
 }
