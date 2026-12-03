@@ -62,8 +62,13 @@ func main() {
 		fatal(e)
 		return
 	}
+	l5Converted, e := toANSI(string(l5Bytes))
+	if e != nil {
+		fatal(e)
+		return
+	}
 	l5core := filepath.Join(folder, "cdrp_l5_measure.lsp")
-	if e = os.WriteFile(l5core, l5Bytes, 0600); e != nil {
+	if e = os.WriteFile(l5core, l5Converted, 0600); e != nil {
 		fatal(e)
 		return
 	}
