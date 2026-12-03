@@ -22,25 +22,33 @@ func (a *AppServer) apiM04Measured(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.mu.Lock()
-	values := make([]M04MeasuredFile, 0, len(a.l5Audits))
-	for _, v := range a.l5Audits {
-		if _, ok := a.files[pathKey(v.Source)]; !ok {
+	audits := make([]L5MeasureAudit, 0, len(a.l5Audits))
+	for _, audit := range a.l5Audits {
+		if _, ok := a.files[pathKey(audit.Source)]; ok {
+			audits = append(audits, audit)
+		}
+	}
+	a.mu.Unlock()
+
+	values := make([]M04MeasuredFile, 0, len(audits))
+	for _, audit := range audits {
+		current, err := shaFile(audit.Source)
+		if err != nil || current != audit.SourceSHA256 {
 			continue
 		}
-		item := M04MeasuredFile{Source: v.Source, SourceSHA256: v.SourceSHA256, LocalBlocks: []string{}, FrameInserts: []string{}}
-		for _, b := range v.Blocks {
-			if b.Status == "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED" {
-				item.LocalBlocks = append(item.LocalBlocks, b.Name)
+		item := M04MeasuredFile{Source: audit.Source, SourceSHA256: audit.SourceSHA256, LocalBlocks: []string{}, FrameInserts: []string{}}
+		for _, block := range audit.Blocks {
+			if block.Status == "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED" {
+				item.LocalBlocks = append(item.LocalBlocks, block.Name)
 			}
 		}
-		for _, ins := range v.Inserts {
-			if ins.Owner == "MODEL" || ins.Owner == "PAPER" {
-				item.FrameInserts = append(item.FrameInserts, fmt.Sprintf("%s | %s | %s", ins.Handle, ins.Block, ins.Owner))
+		for _, insert := range audit.Inserts {
+			if insert.Owner == "MODEL" || insert.Owner == "PAPER" {
+				item.FrameInserts = append(item.FrameInserts, fmt.Sprintf("%s | %s | %s", insert.Handle, insert.Block, insert.Owner))
 			}
 		}
 		values = append(values, item)
 	}
-	a.mu.Unlock()
 	jsonOut(w, map[string]any{"mode": "READ_ONLY_MEASUREMENT_CACHE", "items": values})
 }
 
