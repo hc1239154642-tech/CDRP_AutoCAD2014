@@ -110,6 +110,9 @@ jobs:
           print('AutoLISP parentheses and strings balanced')
           PY
 
+      - name: Run source reconciliation tool tests
+        run: python -m unittest discover -s tools -p 'test_*.py' -v
+
       - name: Cross-build Windows x64 and x86
         working-directory: source
         shell: bash
