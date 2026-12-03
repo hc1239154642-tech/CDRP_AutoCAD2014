@@ -37,7 +37,7 @@ def check(root: Path) -> list[str]:
         if marker not in engine:
             errors.append(f"engine.go missing read-only MEASURE contract: {marker}")
     for marker in ("func makeL5StagingCopy", "os.CreateTemp", "shaFile(src)", "copied != before",
-                   "snapshotBefore", "snapshotAfter", "snapshotErr"):
+                   "snapshotBefore", "snapshotAfter", "snapshotErr", "func checkNoDWGLock", '".dwl2'"):
         if marker not in l5go:
             errors.append(f"l5_measure.go missing snapshot integrity contract: {marker}")
     dbmod, report_open = l5lsp.find('(getvar "DBMOD")'), l5lsp.find("(open logfile")
@@ -53,13 +53,13 @@ def check(root: Path) -> list[str]:
     for marker in ("func m04Calculate", "CANDIDATE_NOT_EXECUTABLE", "m04Hausdorff", "m04UnitsMM"):
         if marker not in m04:
             errors.append(f"M04 preview missing geometry/residual contract: {marker}")
-    for marker in ("pathKey(source) == pathKey(target)", "a.busy = true", "defer func()", "shaFile(source)", "shaFile(target)"):
+    for marker in ("pathKey(source) == pathKey(target)", "a.busy = true", "defer func()", "shaFile(source)", "shaFile(target)", "checkNoDWGLock(source)", "checkNoDWGLock(target)"):
         if marker not in m04http:
             errors.append(f"M04 HTTP route missing same-file/serialization/hash guard: {marker}")
     for marker in ("A2+0.5", "891, 420", "0.005", "0.0125", "m06CSVSafe", "m06SortRows"):
         if marker not in m06 and marker not in geometry:
             errors.append(f"M06 fusion missing paper/order/CSV contract: {marker}")
-    for marker in ("a.busy = true", "defer func()", "shaFile(audit.Source)", "m06BuildManifest"):
+    for marker in ("a.busy = true", "defer func()", "shaFile(audit.Source)", "m06BuildManifest", "checkNoDWGLock(audit.Source)"):
         if marker not in m06http:
             errors.append(f"M06 HTTP route missing serialization/hash/manifest contract: {marker}")
     if "M06PrintAllowed: false" not in m06 or "M04WriteAllowed: false" not in m06:
@@ -104,7 +104,7 @@ def check(root: Path) -> list[str]:
     else:
         host_script = host_script_path.read_text(encoding="utf-8")
         for marker in ("accoreconsole.exe", "/readonly", "Get-SHA256 $dwg",
-                       "$snapshotAfter -ne $snapshotBefore", "m04_write_allowed = $false",
+                       "$snapshotAfter -ne $snapshotBefore", "Test-DWGLock", "m04_write_allowed = $false",
                        "m06_print_allowed = $false"):
             if marker not in host_script:
                 errors.append(f"L5 host acceptance gate missing: {marker}")
