@@ -8,18 +8,18 @@ import (
 )
 
 type modelFrame struct {
-	Handle string  `json:"handle"`
-	Kind   string  `json:"kind"`
-	Name   string  `json:"name"`
-	MinX   float64 `json:"min_x"`
-	MinY   float64 `json:"min_y"`
-	MaxX   float64 `json:"max_x"`
-	MaxY   float64 `json:"max_y"`
-	Units  string  `json:"units"`
-	Paper              string  `json:"paper"`
-	AABBLongAxis       string  `json:"aabb_long_axis"`
-	AxisEvidence       string  `json:"axis_evidence"`
-	OrientationVerified bool   `json:"orientation_verified"`
+	Handle              string  `json:"handle"`
+	Kind                string  `json:"kind"`
+	Name                string  `json:"name"`
+	MinX                float64 `json:"min_x"`
+	MinY                float64 `json:"min_y"`
+	MaxX                float64 `json:"max_x"`
+	MaxY                float64 `json:"max_y"`
+	Units               string  `json:"units"`
+	Paper               string  `json:"paper"`
+	AABBLongAxis        string  `json:"aabb_long_axis"`
+	AxisEvidence        string  `json:"axis_evidence"`
+	OrientationVerified bool    `json:"orientation_verified"`
 }
 
 func parseModelFrame(parts []string) (modelFrame, bool) {
@@ -75,10 +75,8 @@ type framePaperMatch struct {
 	OrientationVerified bool
 }
 
-// classifyFramePaper reports paper size and the long axis of the supplied
-// world-axis-aligned bounding box. It deliberately does NOT claim the source
-// CAD frame's local extension axis or orientation: the current FRAME protocol
-// carries extents only, not ordered local vertices or an OCS transform.
+// classifyFramePaper reports paper size and the long axis of the supplied world-axis-aligned bounding box.
+// It deliberately does NOT claim the source CAD frame's local extension axis or orientation.
 func classifyFramePaper(width, height float64) framePaperMatch {
 	match := framePaperMatch{AxisEvidence: "WORLD_AABB_ONLY", OrientationVerified: false}
 	if math.IsNaN(width) || math.IsInf(width, 0) || math.IsNaN(height) || math.IsInf(height, 0) || width <= 0 || height <= 0 {
@@ -93,9 +91,7 @@ func classifyFramePaper(width, height float64) framePaperMatch {
 	for _, base := range []struct {
 		name        string
 		long, short float64
-	}{
-		{"A0", 1189, 841}, {"A1", 841, 594}, {"A2", 594, 420}, {"A3", 420, 297},
-	} {
+	}{{"A0", 1189, 841}, {"A1", 841, 594}, {"A2", 594, 420}, {"A3", 420, 297}} {
 		if math.Abs(short-base.short) > base.short*0.0125 {
 			continue
 		}
@@ -166,8 +162,6 @@ func sortModelFrames(frames []modelFrame) []modelFrame {
 func isInnerFrameLine(frame, outer modelFrame) bool {
 	width, height := frame.MaxX-frame.MinX, frame.MaxY-frame.MinY
 	outerW, outerH := outer.MaxX-outer.MinX, outer.MaxY-outer.MinY
-	// A slightly inset, similarly sized outline within the SAME reference
-	// is a border of that sheet. Separate sheets sharing a block stay intact.
 	return width >= 0.85*outerW && height >= 0.85*outerH &&
 		width < outerW && height < outerH &&
 		frame.MinX > outer.MinX && frame.MinY > outer.MinY &&
