@@ -151,6 +151,16 @@ func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
 	if response.Code != 200 || !strings.Contains(response.Body.String(), file) {
 		t.Fatalf("fresh audit missing from selector: %d %s", response.Code, response.Body.String())
 	}
+	var selector struct {
+		Items []M04MeasuredFile `json:"items"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &selector); err != nil || len(selector.Items) != 1 {
+		t.Fatalf("typed measurement evidence missing: %v %+v", err, selector)
+	}
+	if len(selector.Items[0].Inserts) != 1 || selector.Items[0].Inserts[0].Handle != "3E4" ||
+		len(selector.Items[0].Blocks) != 1 || selector.Items[0].Blocks[0].Name != "A2 TK" {
+		t.Fatalf("M04 selectors did not receive measured INSERT/block metadata: %+v", selector.Items[0])
+	}
 	if err := os.WriteFile(file, []byte("after"), 0600); err != nil {
 		t.Fatal(err)
 	}
