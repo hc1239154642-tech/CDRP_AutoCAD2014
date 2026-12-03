@@ -57,6 +57,7 @@
           (= 0 (logand 1 (cdrp:l5-g ed 70 0)))
           (not (cdrp:l5-near (cdrp:l5-g ed 38 0.0) 0.0))
           (not (cdrp:l5-normal-z (cdrp:l5-g ed 210 '(0.0 0.0 1.0))))
+          (not (cdrp:l5-near (cdrp:l5-g ed 39 0.0) 0.0))
           (not (cdrp:l5-near (cdrp:l5-g ed 43 0.0) 0.0)))
     nil
     (progn
