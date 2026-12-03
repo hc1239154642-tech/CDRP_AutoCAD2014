@@ -59,6 +59,8 @@ The existing UI now exposes:
 
 M04 anchor JSON defaults to an empty array. No sample A2 dimensions are silently prefilled as real evidence.
 
+Added `tests/test_r3_ui_contract.py` to assert that the two UI copies remain byte-identical, the L5/M04/M06 controls and routes exist, guessed anchor coordinates are not prefilled, and the M06 controls explicitly remain non-executable. This new branch-side contract test has not yet run because the current GitHub jobs receive no runner steps.
+
 ## 5. Local validation evidence and scope
 
 The source modules were applied to the local FIX5 source worktree as an integration harness. Results:
