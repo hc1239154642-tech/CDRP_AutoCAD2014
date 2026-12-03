@@ -13,6 +13,11 @@
 - [ ] 记录系统变量：`INSUNITS`、`MEASUREMENT`、`FILEDIA`、`CMDDIA`、`BACKGROUNDPLOT`。
 - [ ] 记录 PC3、CTB/STB、纸张介质、打印机配置及 XREF 搜索路径；不允许测试时悄悄更换。
 - [ ] 准备每个用例的输入文件 SHA-256、预期结果和截图/日志编号。
+- [ ] 首次启动前运行 `tools/collect_r3_field_evidence.ps1`，记录安装包、DWG 副本、PC3、CTB/STB、字体 SHA-256 与 acad.exe PID/路径/版本；输出 JSON 必须使用新文件名，不覆盖旧证据。示例：
+  ```powershell
+  .\tools\collect_r3_field_evidence.ps1 -InstallerPath .\CDRP_R3.exe -DrawingPaths .\testdata\A2.dwg,.\testdata\A2plus05.dwg -PC3Paths .\testdata\DWG_To_PDF.pc3 -PlotStylePaths .\testdata\monochrome.ctb -OutputPath .\evidence\preflight.json
+  ```
+  多个 acad.exe 实例时必须显式传入 `-AutoCADProcessId`；脚本不猜实例、不启动或修改 CAD。
 
 **硬性停止条件：** 实例身份不明确、当前图纸未保存、文件哈希不一致、源文件非测试副本、目标目录不明确时停止，不自动重试。
 
