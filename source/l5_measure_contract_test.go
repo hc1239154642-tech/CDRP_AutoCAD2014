@@ -146,3 +146,21 @@ func TestL5LispIsReadOnlyAndRejectsUnsavedDrawing(t *testing.T) {
 		}
 	}
 }
+
+
+func TestL5SnapshotCleanupRemovesAutoCADSidecars(t *testing.T) {
+	root := t.TempDir()
+	stem := filepath.Join(root, "CDRP_L5_SCAN_fixture")
+	snapshot := stem + ".dwg"
+	for _, ext := range []string{".dwg", ".dwl", ".dwl2", ".bak"} {
+		if err := os.WriteFile(stem+ext, []byte("sidecar"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cleanupL5Snapshot(snapshot)
+	for _, ext := range []string{".dwg", ".dwl", ".dwl2", ".bak"} {
+		if _, err := os.Stat(stem + ext); !os.IsNotExist(err) {
+			t.Fatalf("temporary AutoCAD sidecar remains: %s", stem+ext)
+		}
+	}
+}
