@@ -98,6 +98,17 @@ def check(root: Path) -> list[str]:
     if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
         errors.append("UI_index.html and ui/index.html are not byte-identical")
 
+    host_script_path = root / "tools" / "run_l5_host_acceptance.ps1"
+    if not host_script_path.is_file():
+        errors.append("missing tools/run_l5_host_acceptance.ps1")
+    else:
+        host_script = host_script_path.read_text(encoding="utf-8")
+        for marker in ("accoreconsole.exe", "/readonly", "Get-SHA256 $dwg",
+                       "$snapshotAfter -ne $snapshotBefore", "m04_write_allowed = $false",
+                       "m06_print_allowed = $false"):
+            if marker not in host_script:
+                errors.append(f"L5 host acceptance gate missing: {marker}")
+
     build_script_path = root / "tools" / "build_windows_portable.ps1"
     if not build_script_path.is_file():
         errors.append("missing tools/build_windows_portable.ps1")
