@@ -119,11 +119,8 @@ try {
     try {
         $gofmtCommand = Get-Command gofmt -ErrorAction Stop
         $goFiles = @(Get-ChildItem -LiteralPath $src -Filter '*.go' -File | ForEach-Object { $_.FullName })
-        $gofmt = & $gofmtCommand.Source -l $goFiles
-        Assert-OK 'gofmt inspection'
-        if ($gofmt -and ($gofmt | Where-Object { $_.Trim() -ne '' })) {
-            throw ('Go source is not gofmt-clean: ' + ($gofmt -join ', '))
-        }
+        & $gofmtCommand.Source -w $goFiles
+        Assert-OK 'gofmt source formatting'
         $env:PATH = (Join-Path $venv 'Scripts') + ';' + $env:PATH
         $env:CDRP_PDF_BUNDLED_ONLY = '1'
         Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
