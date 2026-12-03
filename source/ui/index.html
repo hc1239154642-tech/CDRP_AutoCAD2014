@@ -60,6 +60,24 @@
   <textarea id="m04Anchors" rows="4">[]</textarea>
   <button type="button" onclick="previewM04Alignment()">计算 M04 对齐候选（不执行）</button>
   <pre id="m04Result" class="hint" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre>
+  <h3>M06 逐框出图任务清单（只读）</h3>
+  <p class="hint">仅使用本会话 L5 测量证据生成每个 INSERT 的候选顺序、纸型、方向、比例、文件名和阻断原因。不会启动 -PLOT、打印驱动或输出 PDF/PNG。</p>
+  <div class="row wrap">
+    <label>比例分母<input id="m06Scale" type="number" min="0" step="1" value="0"></label>
+    <label>PC3<input id="m06PC3" type="text" placeholder="DWG To PDF.pc3"></label>
+    <label>CTB/STB<input id="m06Style" type="text" placeholder="monochrome.ctb"></label>
+  </div>
+  <div class="row wrap">
+    <label><input id="m06PDF" type="checkbox" checked>候选 PDF</label>
+    <label><input id="m06PNG" type="checkbox">候选 PNG（需离线转换）</label>
+    <label><input id="m06Merge" type="checkbox">合并多页 PDF（当前阻断）</label>
+    <button type="button" onclick="buildM06FusionManifest()">生成 M06 只读清单</button>
+  </div>
+  <div class="row wrap">
+    <button type="button" onclick="downloadM06FusionCSV()">下载 M06 CSV</button>
+    <span id="m06FusionStatus" class="hint" aria-live="polite"></span>
+  </div>
+  <pre id="m06FusionResult" class="hint" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre>
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
@@ -813,6 +831,31 @@ async function previewM04Alignment(){
     root.textContent=JSON.stringify(result,null,2);
     status.textContent='只读候选已计算：'+result.status+'；锚点残差 '+result.anchor_max_residual_mm+' mm；图框残差 '+result.frame_max_residual_mm+' mm。写入与打印权限仍关闭。';
   }catch(e){status.textContent='M04 候选计算失败：'+e.message;root.textContent=''}
+}
+let lastM06FusionOptions=null;
+async function buildM06FusionManifest(){
+  const status=$('m06FusionStatus'),root=$('m06FusionResult'),sources=activeDrawings();
+  if(!sources.length||sources.length>100){status.textContent='请选择 1—100 张 DWG。';return}
+  const options={sources,scale_denominator:Number($('m06Scale').value||0),pc3:$('m06PC3').value.trim(),plot_style:$('m06Style').value.trim(),
+    output_pdf:$('m06PDF').checked,output_png:$('m06PNG').checked,merge_pdf:$('m06Merge').checked};
+  try{
+    const report=await api('/api/m06-fusion-plan',options);lastM06FusionOptions=options;
+    root.textContent=JSON.stringify(report,null,2);
+    const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=node('a');
+    link.href=url;link.download='CDRP_M06_READONLY_FUSION_MANIFEST.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status.textContent='已生成 '+report.sheets.length+' 个逐框候选；阻断 '+report.blocked+'；可执行 '+report.executable+'。本模块不执行打印。';
+  }catch(e){status.textContent='M06 清单生成失败：'+e.message;root.textContent=''}
+}
+async function downloadM06FusionCSV(){
+  const status=$('m06FusionStatus');
+  if(!lastM06FusionOptions){status.textContent='请先生成 M06 只读清单。';return}
+  try{
+    const response=await fetch('/api/m06-fusion-plan?format=csv',{method:'POST',headers:{'X-CDRP-Key':KEY,'Content-Type':'application/json'},body:JSON.stringify(lastM06FusionOptions)});
+    if(!response.ok){let message='CSV 导出失败';try{message=(await response.json()).error||message}catch(e){}throw Error(message)}
+    const blob=await response.blob(),url=URL.createObjectURL(blob),link=node('a');link.href=url;link.download='CDRP_M06_READONLY_FUSION_MANIFEST.csv';
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status.textContent='M06 CSV 已导出；所有候选仍为只读阻断状态。';
+  }catch(e){status.textContent=e.message}
 }
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
 async function downloadM06(advanced=false){try{let r=await fetch('/api/m06-script'+(advanced?'?mode=advanced':''),{headers:{'X-CDRP-Key':KEY}});if(!r.ok)throw Error('下载 M06 LISP 失败');let blob=await r.blob();let url=URL.createObjectURL(blob);let link=node('a');link.href=url;link.download=advanced?'CDRP_2018_M06_ADVANCED_TEST.lsp':'CDRP_2014_M06_PLOT_LAYOUTS_TEST.lsp';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
