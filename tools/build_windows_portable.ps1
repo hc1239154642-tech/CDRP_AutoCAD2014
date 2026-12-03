@@ -53,6 +53,11 @@ $hostExe = Join-Path $release 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe'
 $manifestPath = Join-Path $release 'PORTABLE_BUILD_MANIFEST.json'
 $originalWorker = [IO.File]::ReadAllBytes($workerTarget)
 $workerInstalled = $false
+$oldPath = $env:PATH
+$oldBundledOnly = $env:CDRP_PDF_BUNDLED_ONLY
+$oldGOOS = $env:GOOS
+$oldGOARCH = $env:GOARCH
+$oldCGO = $env:CGO_ENABLED
 
 if (-not (Test-Path -LiteralPath $script)) { throw "Missing PDF pipeline: $script" }
 if (-not (Test-Path -LiteralPath $upperUI) -or -not (Test-Path -LiteralPath $lowerUI)) { throw 'Missing UI source copy.' }
@@ -119,10 +124,9 @@ try {
         if ($gofmt -and ($gofmt | Where-Object { $_.Trim() -ne '' })) {
             throw ('Go source is not gofmt-clean: ' + ($gofmt -join ', '))
         }
-        $oldPath = $env:PATH
-        $oldBundledOnly = $env:CDRP_PDF_BUNDLED_ONLY
         $env:PATH = (Join-Path $venv 'Scripts') + ';' + $env:PATH
         $env:CDRP_PDF_BUNDLED_ONLY = '1'
+        Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue
         & $GoExecutable test -count=1 -timeout=180s ./...
         Assert-OK 'Go tests with the embedded worker'
         & $GoExecutable vet ./...
@@ -140,9 +144,12 @@ try {
         $env:CGO_ENABLED = '0'
         & $GoExecutable build -trimpath -ldflags '-s -w -H windowsgui' -o $hostExe .
         Assert-OK 'Windows x64 host build'
+    } finally {
         $env:PATH = $oldPath
         if ($null -eq $oldBundledOnly) { Remove-Item Env:CDRP_PDF_BUNDLED_ONLY -ErrorAction SilentlyContinue } else { $env:CDRP_PDF_BUNDLED_ONLY = $oldBundledOnly }
-    } finally {
+        if ($null -eq $oldGOOS) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $oldGOOS }
+        if ($null -eq $oldGOARCH) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $oldGOARCH }
+        if ($null -eq $oldCGO) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCGO }
         Pop-Location
     }
     Check-PE $hostExe 1048576
@@ -181,6 +188,11 @@ try {
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force }
     throw
 } finally {
+    $env:PATH = $oldPath
+    if ($null -eq $oldBundledOnly) { Remove-Item Env:CDRP_PDF_BUNDLED_ONLY -ErrorAction SilentlyContinue } else { $env:CDRP_PDF_BUNDLED_ONLY = $oldBundledOnly }
+    if ($null -eq $oldGOOS) { Remove-Item Env:GOOS -ErrorAction SilentlyContinue } else { $env:GOOS = $oldGOOS }
+    if ($null -eq $oldGOARCH) { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } else { $env:GOARCH = $oldGOARCH }
+    if ($null -eq $oldCGO) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCGO }
     if ($workerInstalled) {
         [IO.File]::WriteAllBytes($workerTarget, $originalWorker)
     }
