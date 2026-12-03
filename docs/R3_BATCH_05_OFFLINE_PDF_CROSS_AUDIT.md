@@ -122,10 +122,10 @@ The script has not been executed here: this runtime is not Windows x64 and has n
 
 ## 10. Exact branch snapshot and latest CI observation
 
-- Source/tool/CI identity manifest: docs/source-manifest-r3-batch05-20261203.json
-- Manifest source commit: a52703a787826987749a63413bf9bceb33733974
+- Final source/tool/CI identity manifest: docs/source-manifest-r3-final-20261203.json
+- Manifest source commit: 7e9095baa7b589b8dd664db54a8a8128b333f5c0
 - The subsequent manifest-only commit advances the branch but does not change the pinned source/tool/CI blobs.
-- Latest push and pull-request CI jobs (run IDs 47031806995 and 47031812954) both failed before allocating a runner: runner_id=0, empty runner_name, zero steps. This is an infrastructure gate; no code test was executed.
+- Latest push and pull-request CI jobs (run IDs 47032290691 and 47032298564) both failed before allocating a runner: runner_id=0, empty runner_name, zero steps. Runner smoke run 47032290785 failed the same way. This is an infrastructure gate; no code test was executed.
 - The Windows portable build script is committed but has not been run on Windows. No EXE, installer or release ZIP is claimed.
 
 
