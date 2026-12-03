@@ -52,6 +52,9 @@ func (a *AppServer) apiM04Measured(w http.ResponseWriter, r *http.Request) {
 
 	values := make([]M04MeasuredFile, 0, len(audits))
 	for _, audit := range audits {
+		if err := checkNoDWGLock(audit.Source); err != nil {
+			continue
+		}
 		current, err := shaFile(audit.Source)
 		if err != nil || current != audit.SourceSHA256 {
 			continue
@@ -107,6 +110,14 @@ func (a *AppServer) apiM04AlignPreview(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "缺少源 INSERT Handle 或目标块名")
 		return
 	}
+	if err := checkNoDWGLock(source); err != nil {
+		jsonError(w, 409, "源 DWG 当前打开或存在锁文件，无法保证磁盘版本与 CAD 文档一致: "+err.Error())
+		return
+	}
+	if err := checkNoDWGLock(target); err != nil {
+		jsonError(w, 409, "目标 DWG 当前打开或存在锁文件，无法保证磁盘版本与 CAD 文档一致: "+err.Error())
+		return
+	}
 	hs, err := shaFile(source)
 	if err != nil || hs != sa.SourceSHA256 {
 		jsonError(w, 409, "源 DWG 已变化或无法校验，必须重新测量")
@@ -120,6 +131,14 @@ func (a *AppServer) apiM04AlignPreview(w http.ResponseWriter, r *http.Request) {
 	proposal, err := m04Calculate(sa, ta, req)
 	if err != nil {
 		jsonError(w, 422, "M04 几何证据不充分: "+err.Error())
+		return
+	}
+	if err := checkNoDWGLock(source); err != nil {
+		jsonError(w, 409, "对齐计算期间源 DWG 被打开，预览作废")
+		return
+	}
+	if err := checkNoDWGLock(target); err != nil {
+		jsonError(w, 409, "对齐计算期间目标 DWG 被打开，预览作废")
 		return
 	}
 	hs2, e1 := shaFile(source)
