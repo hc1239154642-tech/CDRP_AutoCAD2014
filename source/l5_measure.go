@@ -460,6 +460,15 @@ func makeL5StagingCopy(src, folder, prefix string) (string, error) {
 	return name, nil
 }
 
+// cleanupL5Snapshot removes the DWG plus AutoCAD lock/backup sidecars that may
+// be emitted by Core Console even when the input was opened with /readonly.
+func cleanupL5Snapshot(snapshot string) {
+	stem := strings.TrimSuffix(snapshot, filepath.Ext(snapshot))
+	for _, ext := range []string{".dwg", ".dwl", ".dwl2", ".bak"} {
+		_ = os.Remove(stem + ext)
+	}
+}
+
 func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAudit, error) {
 	before, e := shaFile(dwg)
 	if e != nil {
@@ -469,7 +478,7 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 	if e != nil {
 		return L5MeasureAudit{}, e
 	}
-	defer os.Remove(snap)
+	defer cleanupL5Snapshot(snap)
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("测量快照制作时原图已变化")
 	}
@@ -480,5 +489,12 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("CAD 测量期间原图已变化；禁止使用本次结果")
 	}
-	return parseL5Measure(dwg, raw, before)
+	audit, e := parseL5Measure(dwg, raw, before)
+	if e != nil {
+		return L5MeasureAudit{}, e
+	}
+	if h, err := shaFile(dwg); err != nil || h != before {
+		return L5MeasureAudit{}, errors.New("解析测量证据期间原图已变化；禁止使用本次结果")
+	}
+	return audit, nil
 }
