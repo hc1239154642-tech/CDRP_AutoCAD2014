@@ -196,8 +196,24 @@ try {
     try {
         $gofmtCommand = Get-Command gofmt -ErrorAction Stop
         $goFiles = @(Get-ChildItem -LiteralPath $src -Filter '*.go' -File | ForEach-Object { $_.FullName })
-        $unformatted = @(& $gofmtCommand.Source -l $goFiles)
-        Assert-OK 'gofmt inspection'
+        $formatCheckRoot = Join-Path $build ('gofmt-check-' + $BuildId)
+        if (Test-Path -LiteralPath $formatCheckRoot) { Remove-Item -LiteralPath $formatCheckRoot -Recurse -Force }
+        New-Item -ItemType Directory -Path $formatCheckRoot | Out-Null
+        $unformatted = @()
+        try {
+            foreach ($goFile in $goFiles) {
+                # Git for Windows may materialize CRLF worktree files. Check normalized temporary copies
+                # so gofmt validates Go syntax/style, not checkout line-ending policy.
+                $normalized = [IO.File]::ReadAllText($goFile).Replace("`r`n", "`n")
+                $tempGo = Join-Path $formatCheckRoot ([IO.Path]::GetFileName($goFile))
+                [IO.File]::WriteAllText($tempGo, $normalized, [System.Text.UTF8Encoding]::new($false))
+                $formatOutput = @(& $gofmtCommand.Source -l $tempGo)
+                Assert-OK 'gofmt inspection'
+                if ($formatOutput.Count -gt 0) { $unformatted += $goFile }
+            }
+        } finally {
+            if (Test-Path -LiteralPath $formatCheckRoot) { Remove-Item -LiteralPath $formatCheckRoot -Recurse -Force }
+        }
         if ($unformatted.Count -gt 0) {
             throw "Go source is not gofmt-clean; build must not modify source files: $($unformatted -join ', ')"
         }

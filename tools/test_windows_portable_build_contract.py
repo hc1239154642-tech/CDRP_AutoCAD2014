@@ -122,7 +122,9 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
 
     def test_build_does_not_mutate_go_source_during_format_check(self):
         self.assertIn("gofmt inspection", BUILD)
-        self.assertIn(" -l $goFiles", BUILD)
+        self.assertIn("ReadAllText($goFile).Replace", BUILD)
+        self.assertIn("gofmtCommand.Source -l $tempGo", BUILD)
+        self.assertIn("gofmt inspection", BUILD)
         self.assertNotIn("gofmtCommand.Source -w", BUILD)
 
     def test_worker_smoke_keeps_stderr_out_of_json_contract(self):
