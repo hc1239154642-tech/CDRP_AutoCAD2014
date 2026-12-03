@@ -269,13 +269,26 @@ func (a *AppServer) apiM06PDFProcess(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	a.mu.Lock()
-	busy := a.busy
-	a.mu.Unlock()
-	if busy {
-		jsonError(w, http.StatusConflict, "CAD 任务尚在执行，离线 PDF 处理暂不启动")
+	if err := m06ValidatePDFRequest(req); err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	a.mu.Lock()
+	if a.busy {
+		a.mu.Unlock()
+		jsonError(w, http.StatusConflict, "CAD/PDF 任务尚在执行，离线 PDF 处理暂不启动")
+		return
+	}
+	// Reserve the shared task gate for the entire PDF read/write operation.
+	// This prevents CAD plotting from writing the same PDF while it is checked,
+	// and prevents two post-process requests from racing on output names.
+	a.busy = true
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.busy = false
+		a.mu.Unlock()
+	}()
 	timeout := 30 * time.Second
 	if req.Action == "png" || req.Action == "merge" || req.Action == "batch-png" {
 		timeout = 120 * time.Second
