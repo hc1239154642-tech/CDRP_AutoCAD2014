@@ -104,3 +104,17 @@ AutoCAD 2014 real-DWG measurement, GUI reopen, actual -PLOT output, PC3/CTB/medi
 5. Keep print execution disabled until host evidence and visual approval are recorded.
 
 **Batch 05 status:** offline PDF source and UI integration committed; self-contained packaging and AutoCAD host acceptance remain blocked.
+
+
+## 9. Windows x64 portable build entrypoint
+
+Added tools/build_windows_portable.ps1. On a Windows x64 build machine it:
+
+1. Creates an isolated Python x64 virtual environment.
+2. Installs pinned PyInstaller 6.22.3, PyMuPDF 1.26.7 and Pillow 12.3.0.
+3. Builds a one-file PDF worker and checks the PE MZ signature and minimum size.
+4. Generates a synthetic A4 PDF and smoke-tests the standalone worker.
+5. Temporarily replaces the 29-byte source placeholder, runs Go tests with CDRP_PDF_BUNDLED_ONLY=1, Go vet, Python source-contract tests, R2/R3 gates, and a Windows x64 Go build.
+6. Writes a SHA-256 release manifest, then restores the original source placeholder even on failure.
+
+The script has not been executed here: this runtime is not Windows x64 and has no Windows PyInstaller build environment. It is a reproducible build procedure, not evidence that a portable EXE has been produced. The 29-byte placeholder remains in Git.
