@@ -141,3 +141,38 @@ func TestM06PDFProcessAPIRejectsMethodAndMalformedRequest(t *testing.T) {
 	var obj map[string]any
 	if json.Unmarshal(res.Body.Bytes(), &obj) != nil { t.Fatal("invalid JSON error response") }
 }
+
+
+func TestM06PDFProcessReservesSharedBusyGate(t *testing.T) {
+	app := newAppServer("secret", "")
+	app.busy = true
+	body := strings.NewReader(`{"action":"verify","folder":"C:/not-existing","inputs":["existing.pdf"]}`)
+	req := httptest.NewRequest("POST", "/api/m06-pdf-process", body)
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != 409 {
+		t.Fatalf("PDF post-process overlapped an active task: %d %s", res.Code, res.Body.String())
+	}
+	if !app.busy {
+		t.Fatal("PDF post-process cleared another task's busy flag")
+	}
+}
+
+func TestM06PDFProcessReleasesBusyGateAfterRejectedPath(t *testing.T) {
+	app := newAppServer("secret", "")
+	body := strings.NewReader(`{"action":"verify","folder":"C:/not-existing","inputs":["existing.pdf"]}`)
+	req := httptest.NewRequest("POST", "/api/m06-pdf-process", body)
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != 422 {
+		t.Fatalf("missing PDF folder was not rejected: %d %s", res.Code, res.Body.String())
+	}
+	app.mu.Lock()
+	busy := app.busy
+	app.mu.Unlock()
+	if busy {
+		t.Fatal("PDF post-process leaked shared busy gate after failure")
+	}
+}
