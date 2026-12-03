@@ -113,11 +113,16 @@ try {
     Push-Location $src
     try {
         $gofmtCommand = Get-Command gofmt -ErrorAction Stop
-        $gofmt = & $gofmtCommand.Source -l *.go
+        $goFiles = @(Get-ChildItem -LiteralPath $src -Filter '*.go' -File | ForEach-Object { $_.FullName })
+        $gofmt = & $gofmtCommand.Source -l $goFiles
         Assert-OK 'gofmt inspection'
         if ($gofmt -and ($gofmt | Where-Object { $_.Trim() -ne '' })) {
-            throw 'Go source is not gofmt-clean; format and review the source before release.'
+            throw ('Go source is not gofmt-clean: ' + ($gofmt -join ', '))
         }
+        $oldPath = $env:PATH
+        $oldBundledOnly = $env:CDRP_PDF_BUNDLED_ONLY
+        $env:PATH = (Join-Path $venv 'Scripts') + ';' + $env:PATH
+        $env:CDRP_PDF_BUNDLED_ONLY = '1'
         & $GoExecutable test -count=1 -timeout=180s ./...
         Assert-OK 'Go tests with the embedded worker'
         & $GoExecutable vet ./...
@@ -135,6 +140,8 @@ try {
         $env:CGO_ENABLED = '0'
         & $GoExecutable build -trimpath -ldflags '-s -w -H windowsgui' -o $hostExe .
         Assert-OK 'Windows x64 host build'
+        $env:PATH = $oldPath
+        if ($null -eq $oldBundledOnly) { Remove-Item Env:CDRP_PDF_BUNDLED_ONLY -ErrorAction SilentlyContinue } else { $env:CDRP_PDF_BUNDLED_ONLY = $oldBundledOnly }
     } finally {
         Pop-Location
     }
@@ -169,6 +176,10 @@ try {
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
     Write-Host "SUCCESS: $hostExe" -ForegroundColor Green
     Write-Host 'The EXE embeds a verified worker; AutoCAD real-plot acceptance remains separate.'
+} catch {
+    if (Test-Path -LiteralPath $hostExe -PathType Leaf) { Remove-Item -LiteralPath $hostExe -Force }
+    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force }
+    throw
 } finally {
     if ($workerInstalled) {
         [IO.File]::WriteAllBytes($workerTarget, $originalWorker)
