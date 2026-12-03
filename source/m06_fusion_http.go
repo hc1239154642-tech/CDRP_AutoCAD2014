@@ -58,6 +58,10 @@ func (a *AppServer) apiM06FusionPlan(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 	}()
 	for _, audit := range audits {
+		if err := checkNoDWGLock(audit.Source); err != nil {
+			jsonError(w, 409, "DWG 当前打开或存在锁文件，不能使用缓存测量: "+audit.Source)
+			return
+		}
 		hash, err := shaFile(audit.Source)
 		if err != nil || hash != audit.SourceSHA256 {
 			jsonError(w, 409, "DWG 已改变或无法读取，必须重新测量: "+audit.Source)
@@ -66,6 +70,10 @@ func (a *AppServer) apiM06FusionPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	report := m06BuildManifest(audits, sources, opts)
 	for _, audit := range audits {
+		if err := checkNoDWGLock(audit.Source); err != nil {
+			jsonError(w, 409, "出图预检期间 DWG 被打开，报告作废: "+audit.Source)
+			return
+		}
 		hash, err := shaFile(audit.Source)
 		if err != nil || hash != audit.SourceSHA256 {
 			jsonError(w, 409, "出图预检过程中源 DWG 变化，报告作废: "+audit.Source)
