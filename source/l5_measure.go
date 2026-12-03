@@ -479,12 +479,20 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 		return L5MeasureAudit{}, e
 	}
 	defer cleanupL5Snapshot(snap)
+	snapshotBefore, e := shaFile(snap)
+	if e != nil || snapshotBefore != before {
+		return L5MeasureAudit{}, errors.New("测量快照与原 DWG 字节不一致")
+	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("测量快照制作时原图已变化")
 	}
 	raw, e := runConsole(ctx, console, snap, "MEASURE", l5core, nil)
 	if e != nil {
 		return L5MeasureAudit{}, e
+	}
+	snapshotAfter, snapshotErr := shaFile(snap)
+	if snapshotErr != nil || snapshotAfter != snapshotBefore {
+		return L5MeasureAudit{}, errors.New("AutoCAD /readonly 测量修改了临时 DWG 快照；本次证据已拒绝")
 	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("CAD 测量期间原图已变化；禁止使用本次结果")
@@ -495,6 +503,9 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("解析测量证据期间原图已变化；禁止使用本次结果")
+	}
+	if h, err := shaFile(snap); err != nil || h != snapshotBefore {
+		return L5MeasureAudit{}, errors.New("测量快照在解析期间发生变化；本次证据已拒绝")
 	}
 	return audit, nil
 }
