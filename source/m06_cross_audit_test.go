@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -134,5 +135,40 @@ func TestM06CrossAuditHTTPRejectsConcurrentCADMutation(t *testing.T) {
 	}
 	if !app.busy {
 		t.Fatal("cross-audit cleared another task's busy flag")
+	}
+}
+
+
+func TestM06CrossAuditHTTPRejectsLockedSourceDWG(t *testing.T) {
+	root := t.TempDir()
+	dwg := filepath.Join(root, "source.dwg")
+	if err := os.WriteFile(dwg, []byte("dwg bytes"), 0600); err != nil { t.Fatal(err) }
+	hash, err := shaFile(dwg)
+	if err != nil { t.Fatal(err) }
+	audit := L5MeasureAudit{
+		Protocol: "CDRP_L5_MEASURE_V1", Mode: "READ_ONLY_MEASURE", Source: dwg, SourceSHA256: hash, Insunits: 4,
+		Blocks: []L5MeasuredBlock{{Name: "A2", Base: "0,0,0", OutlineMin: "0,0,0", OutlineMax: "594,420,0", Status: "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED", RectangleCandidates: 1}},
+		Inserts: []L5MeasuredInsert{{Owner: "MODEL", Handle: "A1", Block: "A2", OriginOCS: "0,0,0", ScaleX: 1, ScaleY: 1, ScaleZ: 1, Rotation: 0, Normal: "0,0,1"}},
+	}
+	app := newAppServer("secret", "")
+	app.files[pathKey(dwg)] = dwg
+	app.l5Audits[pathKey(dwg)] = audit
+	body, err := json.Marshal(M06CrossRequest{M06FusionOptions: M06FusionOptions{Sources: []string{dwg}, ScaleDenominator: 1, OutputPDF: true, PC3: "DWG To PDF.pc3", PlotStyle: "monochrome.ctb"}, OutputDir: root})
+	if err != nil { t.Fatal(err) }
+	lock := filepath.Join(root, "source.dwl")
+	if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil { t.Fatal(err) }
+	request := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/m06-cross-audit", strings.NewReader(string(body)))
+		req.Header.Set("X-CDRP-Key", "secret")
+		res := httptest.NewRecorder()
+		app.route().ServeHTTP(res, req)
+		return res
+	}
+	if got := request(); got.Code != http.StatusConflict {
+		t.Fatalf("locked DWG accepted by PDF cross-audit: %d %s", got.Code, got.Body.String())
+	}
+	if err := os.Remove(lock); err != nil { t.Fatal(err) }
+	if got := request(); got.Code != http.StatusOK {
+		t.Fatalf("unlocked DWG rejected by PDF cross-audit: %d %s", got.Code, got.Body.String())
 	}
 }
