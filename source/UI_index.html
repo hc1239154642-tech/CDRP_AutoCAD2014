@@ -79,6 +79,36 @@
     <span id="m06FusionStatus" class="hint" aria-live="polite"></span>
   </div>
   <pre id="m06FusionResult" class="hint" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre>
+  <h3>M06 逐框 PDF 交叉核验（只读）</h3>
+  <p class="hint">将已有 PDF 放在一个目录，文件名必须与 M06 清单中的候选文件名一致。程序核对 DWG 哈希、PDF 哈希、页数、MediaBox 纸型和方向；文件名匹配不证明 PDF 来自该 DWG。视觉审批、CAD 出图窗口和 XREF Found At 验证始终为 false，不启动打印。</p>
+  <div class="row wrap">
+    <label class="grow">已有 PDF 所在目录<input id="m06CrossDir" type="text" placeholder="例如 D:\\项目\\PDF"></label>
+    <button type="button" onclick="runM06CrossAudit()">核验已选 DWG 对应的 PDF</button>
+  </div>
+  <div class="row wrap"><span id="m06CrossStatus" class="hint" aria-live="polite"></span></div>
+  <pre id="m06CrossResult" class="hint" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre>
+  <h3>离线 PDF 后处理（已有 PDF，不调用 CAD）</h3>
+  <p class="hint">支持单 PDF 结构校验、PDF 转高清 PNG、多个 PDF 按顺序合并、批量逐页转 PNG。输出文件已存在时拒绝覆盖。需要本机 Python 3、PyMuPDF 和 Pillow；便携版工作进程尚未打包，不能宣称单 EXE 自包含。</p>
+  <div class="row wrap">
+    <label>动作<select id="m06PdfAction"><option value="verify">校验 PDF 结构</option><option value="png">单页 PDF 转 PNG</option><option value="merge">合并多个 PDF</option><option value="batch-png">批量逐页转 PNG</option></select></label>
+    <label class="grow">PDF 文件夹<input id="m06PdfFolder" type="text" placeholder="已有 PDF 所在目录"></label>
+  </div>
+  <label for="m06PdfInputs">PDF 文件名（每行一个，不填路径）</label>
+  <textarea id="m06PdfInputs" rows="3" placeholder="A2_001.pdf&#10;A2_002.pdf"></textarea>
+  <div class="row wrap">
+    <label>输出文件名<input id="m06PdfOutput" type="text" placeholder="例如 合并成果.pdf 或 单页.png"></label>
+    <label>预期纸型<select id="m06PdfPaper"><option value="">不限定</option><option>A0</option><option>A1</option><option>A2</option><option>A2+0.5</option><option>A3</option><option>A4</option></select></label>
+    <label>预期页数<input id="m06PdfPages" type="number" min="0" max="2000" value="1"></label>
+  </div>
+  <div class="row wrap">
+    <label>DPI<input id="m06PdfDPI" type="number" min="72" max="900" value="300"></label>
+    <label>分块像素<input id="m06PdfTile" type="number" min="128" max="4096" value="1024"></label>
+    <label>页索引（从 0）<input id="m06PdfPage" type="number" min="0" max="2000" value="0"></label>
+    <button type="button" onclick="runM06PDFProcess()">执行离线 PDF 后处理</button>
+    <button type="button" onclick="downloadM06PDFScript()">下载离线 PDF 脚本</button>
+  </div>
+  <div class="row wrap"><span id="m06PdfStatus" class="hint" aria-live="polite"></span></div>
+  <pre id="m06PdfResult" class="hint" style="max-height:260px;overflow:auto;white-space:pre-wrap"></pre>
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
   <button onclick="downloadM06()">下载布局 PDF 插件</button>
   <p class="hint">在 AutoCAD 图形界面用 APPLOAD 加载后运行 CDRP_PLOT_LAYOUTS。输出已配置 DWG To PDF.pc3 的图纸空间布局。</p>
@@ -891,6 +921,41 @@ async function downloadM06FusionCSV(){
     const blob=await response.blob(),url=URL.createObjectURL(blob),link=node('a');link.href=url;link.download='CDRP_M06_READONLY_FUSION_MANIFEST.csv';
     document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
     status.textContent='M06 CSV 已导出；所有候选仍为只读阻断状态。';
+  }catch(e){status.textContent=e.message}
+}
+async function runM06CrossAudit(){
+  const status=$('m06CrossStatus'),root=$('m06CrossResult'),sources=activeDrawings(),folder=$('m06CrossDir').value.trim();
+  if(!sources.length||sources.length>100){status.textContent='请选择 1—100 张 DWG。';return}
+  if(!folder){status.textContent='请填写已有 PDF 所在目录。';return}
+  const options={sources,scale_denominator:Number($('m06Scale').value||0),pc3:$('m06PC3').value.trim(),plot_style:$('m06Style').value.trim(),
+    output_pdf:$('m06PDF').checked,output_png:$('m06PNG').checked,merge_pdf:$('m06Merge').checked,output_dir:folder};
+  try{
+    const report=await api('/api/m06-cross-audit',options);root.textContent=JSON.stringify(report,null,2);
+    const blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=node('a');
+    link.href=url;link.download='CDRP_M06_PDF_CROSS_AUDIT_NOT_APPROVED.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status.textContent='PDF 结构通过 '+report.structural_pass+' / '+report.total+'；缺失或无效 '+report.missing_or_invalid+'；批准 '+report.approved+'；打印调用 '+report.print_calls+'。仍需 CAD 与人工视觉验收。';
+  }catch(e){status.textContent='PDF 交叉核验失败：'+e.message;root.textContent=''}
+}
+async function runM06PDFProcess(){
+  const status=$('m06PdfStatus'),root=$('m06PdfResult');
+  const inputs=$('m06PdfInputs').value.split(/\\r?\\n/).map(value=>value.trim()).filter(Boolean);
+  const request={action:$('m06PdfAction').value,folder:$('m06PdfFolder').value.trim(),inputs,
+    output:$('m06PdfOutput').value.trim(),expected_paper:$('m06PdfPaper').value,
+    expected_pages:Number($('m06PdfPages').value||0),dpi:Number($('m06PdfDPI').value||300),
+    tile:Number($('m06PdfTile').value||1024),page:Number($('m06PdfPage').value||0)};
+  try{
+    const result=await api('/api/m06-pdf-process',request);root.textContent=JSON.stringify(result,null,2);
+    status.textContent='离线 PDF 处理完成：'+(result.status||'已返回结果')+'。这不是 CAD 出图验收。';
+  }catch(e){status.textContent='离线 PDF 处理失败：'+e.message;root.textContent=''}
+}
+async function downloadM06PDFScript(){
+  const status=$('m06PdfStatus');
+  try{
+    const response=await fetch('/api/m06-pdf-tool',{headers:{'X-CDRP-Key':KEY}});
+    if(!response.ok)throw Error('下载离线 PDF 脚本失败');
+    const blob=await response.blob(),url=URL.createObjectURL(blob),link=node('a');
+    link.href=url;link.download='CDRP_M06_OFFLINE_PDF_PIPELINE.py';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    status.textContent='离线 PDF 脚本已下载；需安装 PyMuPDF 和 Pillow 才能独立运行。';
   }catch(e){status.textContent=e.message}
 }
 async function exportPreflight(){try{let r=await fetch('/api/export',{headers:{'X-CDRP-Key':KEY}});if(!r.ok){let e=await r.json();throw Error(e.error||'导出失败')};let blob=await r.blob();let url=URL.createObjectURL(blob);let a=node('a');a.href=url;a.download='CDRP_M06_PREFLIGHT.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}catch(e){alert(e.message)}}
