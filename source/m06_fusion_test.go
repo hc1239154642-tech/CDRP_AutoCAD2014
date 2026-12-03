@@ -102,3 +102,19 @@ func TestM06FusionSpatialRows(t *testing.T) {
 	r := m06BuildManifest([]L5MeasureAudit{a}, []string{source}, fusionOpts(source))
 	if len(r.Sheets) != 3 || r.Sheets[0].FrameHandle != "33" || r.Sheets[1].FrameHandle != "11" || r.Sheets[2].FrameHandle != "22" { t.Fatalf("bad top-left row grouping %+v", r.Sheets) }
 }
+
+
+func TestM06FusionRecognizesA2PlusHalfFrame(t *testing.T) {
+	source := "C:/cad/A2plusHalf.dwg"
+	a := fusionFixture(source)
+	a.Blocks[0].OutlineMin = "0,0,0"
+	a.Blocks[0].OutlineMax = "891,420,0"
+	a.Inserts = a.Inserts[:1]
+	report := m06BuildManifest([]L5MeasureAudit{a}, []string{source}, fusionOpts(source))
+	if len(report.Sheets) != 1 || report.Sheets[0].Paper != "A2+0.5" || report.Sheets[0].Orientation != "LANDSCAPE" {
+		t.Fatalf("891x420 frame was not recognized as A2+0.5: %+v", report.Sheets)
+	}
+	if report.M06PrintAllowed || report.Executable != 0 || report.Sheets[0].Status != "BLOCKED" {
+		t.Fatal("paper recognition must not enable printing")
+	}
+}
