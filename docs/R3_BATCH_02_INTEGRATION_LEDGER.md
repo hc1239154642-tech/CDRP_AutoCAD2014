@@ -218,3 +218,14 @@ A further read-only symbol scan against the canonical source tree found one addi
 - FIX5 HTTP handlers require `AppServer.l5core` and `l5Audits`; add these to the existing R2 AppServer rather than replacing its drawingScans/nativePlot/plotCatalog state.
 
 This check narrows the first integration patch set and prevents a predictable compile or safety regression. No L5 module is yet labelled integrated.
+
+
+## 15. R3 Batch 03 handoff
+
+The next-stage source import and independent test record is in [R3_BATCH_03_SOURCE_IMPORT_AUDIT.md](R3_BATCH_03_SOURCE_IMPORT_AUDIT.md).
+
+New canonical M04 fields in source/m06_frames.go expose the world-AABB long axis while explicitly leaving CAD-local orientation unverified. The matching Go tests are in source/m06_frames_test.go. These changes are module-tested in an isolated harness; they are not represented as a full repository build.
+
+Raw FIX5, M04 v0.2.1 and M06 v0.2.2 source archives were acquired, ZIP CRC-checked, and independently tested. R2/R3 Project source ZIPs and Git bundles remain unavailable as raw bytes; the exact R2 Git commit/tree remains the canonical code baseline. The 29-byte FIX5 PDF worker placeholder is not a valid portable worker.
+
+Batch 03 does not claim L5/M04/M06 integration or a releasable package. Next code work is the L5 read-only snapshot/protocol transplant, followed by serial shared-contract integration, while preserving R2's existing native M06 frame/plot and XREF behavior.
