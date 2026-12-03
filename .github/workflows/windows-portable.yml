@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cdrp-r3-windows-\${{ github.ref }}
+  group: cdrp-r3-windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
       - name: Build, test and verify embedded worker
         shell: powershell
         run: |
-          $buildId = "ci-\${{ github.run_id }}-\${{ github.sha }}"
+          $buildId = "ci-${{ github.run_id }}-${{ github.sha }}"
           ./tools/build_windows_portable.ps1 -PythonCommand python -BuildId $buildId
           if ($LASTEXITCODE -ne 0) { throw "Portable build failed: $LASTEXITCODE" }
           $release = "release/R3_$buildId"
@@ -52,9 +52,9 @@ jobs:
       - name: Upload first-round Windows x64 test candidate
         uses: actions/upload-artifact@v4
         with:
-          name: CDRP-R3-Windows-x64-\${{ github.run_id }}
+          name: CDRP-R3-Windows-x64-${{ github.run_id }}
           path: |
-            release/R3_ci-\${{ github.run_id }}-\${{ github.sha }}/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe
-            release/R3_ci-\${{ github.run_id }}-\${{ github.sha }}/PORTABLE_BUILD_MANIFEST.json
+            release/R3_ci-${{ github.run_id }}-${{ github.sha }}/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe
+            release/R3_ci-${{ github.run_id }}-${{ github.sha }}/PORTABLE_BUILD_MANIFEST.json
           if-no-files-found: error
           retention-days: 14
