@@ -10,6 +10,9 @@ def check(root: Path) -> list[str]:
         "main.go", "server.go", "engine.go", "l5_measure.go", "l5_measure.lsp",
         "l5_measure_http.go", "l5_geometry.go", "m04_alignment.go",
         "m04_alignment_http.go", "m06_fusion.go", "m06_fusion_http.go",
+        "m06_cross_audit.go", "m06_cross_http.go", "m06_pdf_post.go",
+        "m06_pdf_pipeline.py", "m06_pdf_embedded.go", "embedded_pdf_worker.exe",
+        "m06_pdf_post_test.go", "m06_cross_audit_test.go",
         "UI_index.html", "ui/index.html",
     ]
     missing = [name for name in required if not (source / name).is_file()]
@@ -21,11 +24,13 @@ def check(root: Path) -> list[str]:
     l5go, l5lsp, l5http = read("l5_measure.go"), read("l5_measure.lsp"), read("l5_measure_http.go")
     geometry, m04, m04http = read("l5_geometry.go"), read("m04_alignment.go"), read("m04_alignment_http.go")
     m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("UI_index.html")
+    cross, crosshttp = read("m06_cross_audit.go"), read("m06_cross_http.go")
+    pdfpost, pdfscript, worker = read("m06_pdf_post.go"), read("m06_pdf_pipeline.py"), read("m06_pdf_embedded.go")
     errors: list[str] = []
     for marker in ("l5_measure.lsp", "app.l5core = l5core"):
         if marker not in main:
             errors.append(f"main.go missing L5 startup/embed contract: {marker}")
-    for route in ("/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan"):
+    for route in ("/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan", "/api/m06-cross-audit", "/api/m06-pdf-tool", "/api/m06-pdf-process"):
         if f'mux.HandleFunc("{route}"' not in server:
             errors.append(f"server.go missing R3 route {route}")
     for marker in ('mode == "MEASURE"', 'runFunc = "cdrp:l5-run"', '"/readonly"'):
@@ -61,9 +66,34 @@ def check(root: Path) -> list[str]:
     if any(marker in m06 for marker in ("exec.Command", "os/exec", "(command ", "-PLOT")):
         errors.append("M06 fusion manifest must remain a no-print/no-process planning layer")
     for marker in ("m04PopulateSourceInserts", "m04PopulateTargetBlocks", "m04GeometryEvidence",
-                   "previewM04Alignment", "buildM06FusionManifest", "downloadM06FusionCSV"):
+                   "previewM04Alignment", "buildM06FusionManifest", "downloadM06FusionCSV",
+                   "runM06CrossAudit", "runM06PDFProcess", "downloadM06PDFScript"):
         if marker not in ui:
             errors.append(f"UI missing integrated R3 control: {marker}")
+
+    for marker in ("func m06CrossAudit", "m06PDFInfo", "CAD_PDF_PROVENANCE_UNVERIFIED",
+                   "HumanVisualApproved: false", "CadWindowVerified: false", "XrefFoundAtVerified: false",
+                   "PrintCalls: 0", "Approved: 0"):
+        if marker not in cross:
+            errors.append(f"M06 cross-audit missing no-provenance/no-approval contract: {marker}")
+    for marker in ("a.busy = true", "context.WithTimeout", "m06CrossAudit", "shaFile(audit.Source)"):
+        if marker not in crosshttp:
+            errors.append(f"M06 cross-audit HTTP route missing concurrency/hash guard: {marker}")
+    for marker in ("//go:embed m06_pdf_pipeline.py", "m06ValidatePDFRequest",
+                   "CDRP_PDF_BUNDLED_ONLY", "m06HasBundledWorker"):
+        if marker not in pdfpost:
+            errors.append(f"M06 PDF runner missing offline/bundled-only contract: {marker}")
+    for marker in ('"A2+0.5": (420, 891)', "os.link", "cad_window_verified", "print_quality_accepted"):
+        if marker not in pdfscript:
+            errors.append(f"Offline PDF pipeline missing A2+0.5/no-CAD-approval contract: {marker}")
+    if "len(m06BundledWorker) > 128*1024" not in worker or "Windows portable PDF worker is not embedded" not in worker:
+        errors.append("portable PDF worker must fail closed unless a real PE is embedded")
+    if any(marker in pdfscript for marker in ("os.system(", "subprocess.", "acad.exe", "accoreconsole.exe")):
+        errors.append("offline PDF script must not launch CAD or shell commands")
+    if len((source / "embedded_pdf_worker.exe").read_bytes()) == 29:
+        # Explicit placeholder is permitted only because the source build remains non-portable.
+        if "DEVELOPER_EXTERNAL_PYTHON" not in worker:
+            errors.append("placeholder PDF worker lacks explicit developer-only fallback status")
     if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
         errors.append("UI_index.html and ui/index.html are not byte-identical")
     return errors
