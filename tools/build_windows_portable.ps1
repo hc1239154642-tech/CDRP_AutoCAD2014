@@ -11,6 +11,7 @@
 param(
     [string] $PythonCommand = 'py',
     [string] $GoExecutable = '',
+    [string] $BuildId = '',
     [switch] $KeepBuildEnvironment
 )
 Set-StrictMode -Version Latest
@@ -47,7 +48,17 @@ $venv = Join-Path $build 'venv'
 $dist = Join-Path $build 'worker_dist'
 $work = Join-Path $build 'pyinstaller_work'
 $spec = Join-Path $build 'pyinstaller_spec'
-$release = Join-Path $root 'release'
+if ([string]::IsNullOrWhiteSpace($BuildId)) {
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if ($git) {
+        $candidateId = (& $git.Source -C $root rev-parse --short HEAD 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $candidateId -match '^[0-9a-fA-F]{7,40}$') { $BuildId = $candidateId }
+    }
+    if ([string]::IsNullOrWhiteSpace($BuildId)) { $BuildId = Get-Date -Format 'yyyyMMdd_HHmmss' }
+}
+if ($BuildId -notmatch '^[A-Za-z0-9._-]{4,64}$') { throw 'BuildId must contain 4-64 safe filename characters.' }
+$releaseRoot = Join-Path $root 'release'
+$release = Join-Path $releaseRoot ('R3_' + $BuildId)
 $worker = Join-Path $dist 'cdrp_pdf_worker.exe'
 $hostExe = Join-Path $release 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe'
 $manifestPath = Join-Path $release 'PORTABLE_BUILD_MANIFEST.json'
@@ -73,10 +84,9 @@ if (-not (Test-Path -LiteralPath $GoExecutable -PathType Leaf)) { throw "Go comp
 & $GoExecutable version
 Assert-OK 'Go compiler preflight'
 
-New-Item -ItemType Directory -Force $build, $dist, $work, $spec, $release | Out-Null
-foreach ($old in @($hostExe, $manifestPath)) {
-    if (Test-Path -LiteralPath $old -PathType Leaf) { Remove-Item -LiteralPath $old -Force }
-}
+New-Item -ItemType Directory -Force $build, $dist, $work, $spec, $releaseRoot | Out-Null
+if (Test-Path -LiteralPath $release) { throw "Release directory already exists; choose a new BuildId to preserve previous artifacts: $release" }
+New-Item -ItemType Directory -Path $release | Out-Null
 
 try {
     Write-Host '[1/7] Create isolated Python x64 build environment'
@@ -175,6 +185,7 @@ try {
         go_tests_with_embedded_worker = 'PASS'
         autocad_2014_real_plot = 'NOT RUN'
         pdf_visual_acceptance = 'NOT APPROVED'
+        build_id = $BuildId
         licensing = 'PyMuPDF AGPLv3 or commercial; distribution requires license compliance review.'
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
