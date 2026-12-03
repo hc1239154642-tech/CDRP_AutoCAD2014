@@ -54,12 +54,10 @@ $zipPath = Join-Path $release $zipName
 $zipTemp = $zipPath + '.partial.zip'
 $shaPath = $zipPath + '.sha256'
 $shaTemp = $shaPath + '.partial'
-$stage = Join-Path $releaseRoot ('.package-stage-' + $BuildId)
 
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing portable EXE: $exe" }
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Missing build manifest: $manifestPath" }
 if (Test-Path -LiteralPath $zipPath) { throw "Package already exists; choose a new BuildId: $zipPath" }
-if (Test-Path -LiteralPath $stage) { throw "Package staging directory already exists: $stage" }
 
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if ($manifest.source_commit_sha -ne $head.ToLowerInvariant()) {
@@ -92,22 +90,20 @@ foreach ($entry in $files) {
 }
 
 try {
-    New-Item -ItemType Directory -Path $stage | Out-Null
-    foreach ($entry in $files) {
-        $destination = Join-Path $stage ($entry.Relative.Replace('/', '\'))
-        $parentDir = Split-Path -Parent $destination
-        if (-not (Test-Path -LiteralPath $parentDir)) {
-            New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
-        }
-        Copy-Item -LiteralPath $entry.Source -Destination $destination
-    }
-
     if (Test-Path -LiteralPath $zipTemp) { Remove-Item -LiteralPath $zipTemp -Force }
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zipTemp -CompressionLevel Optimal
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::Open($zipTemp, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in $files) {
+            [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $archive, $entry.Source, $entry.Relative, [System.IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally {
+        $archive.Dispose()
+    }
     if (-not (Test-Path -LiteralPath $zipTemp -PathType Leaf)) { throw 'ZIP archive was not created.' }
     if ((Get-Item -LiteralPath $zipTemp).Length -lt 1000000) { throw 'ZIP archive is unexpectedly small; EXE may be missing.' }
 
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($zipTemp)
     try {
         $actualEntries = @($archive.Entries | ForEach-Object { $_.FullName })
@@ -130,7 +126,6 @@ try {
     Write-Host "SHA256:  $packageHash"
     Write-Host "SOURCE:  $head"
 } finally {
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     if (Test-Path -LiteralPath $zipTemp) { Remove-Item -LiteralPath $zipTemp -Force }
     if (Test-Path -LiteralPath $shaTemp) { Remove-Item -LiteralPath $shaTemp -Force }
 }
