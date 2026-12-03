@@ -91,7 +91,7 @@ jobs:
           const fs = require('fs');
           const path = 'source/ui/index.html';
           const html = fs.readFileSync(path, 'utf8');
-          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/gi)];
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
           if (!scripts.length) throw new Error(path + ': no inline script found');
           scripts.forEach((match, i) => {
             try { new Function(match[1]); }
