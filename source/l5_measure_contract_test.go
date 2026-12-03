@@ -127,3 +127,22 @@ func TestL5SnapshotRejectsMissingSourceAndCleansPartialOutput(t *testing.T) {
 		t.Fatalf("partial snapshot leaked: %v", matches)
 	}
 }
+
+
+func TestL5LispIsReadOnlyAndRejectsUnsavedDrawing(t *testing.T) {
+	data, err := os.ReadFile("l5_measure.lsp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ToLower(string(data))
+	guard := strings.Index(text, "(getvar \"dbmod\")")
+	open := strings.Index(text, "(open logfile")
+	if guard < 0 || open < 0 || guard > open {
+		t.Fatal("L5 must reject unsaved/unnamed drawings before opening or truncating a report")
+	}
+	for _, forbidden := range []string{"(command ", "(vl-cmdf ", "(entmod ", "(entdel ", "(entmake ", "(vla-save ", "(vla-move ", "(vla-transformby ", "(vla-put-"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("forbidden mutation primitive in read-only L5 LISP: %s", forbidden)
+		}
+	}
+}
