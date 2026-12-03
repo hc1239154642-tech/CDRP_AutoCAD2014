@@ -99,3 +99,47 @@ Both jobs failed before executing any steps; the returned job step arrays are em
 | R3 final package | NOT BUILT |
 
 The next batch must first establish a reproducible build of this exact R2-derived branch, then port the offline PDF cross-audit only after a real, hash-verified worker exists. No print execution is to be enabled by manifest or PDF structural checks alone.
+
+
+## 7. Follow-on adversarial review — Batch 04B
+
+A second review pass added the following safeguards and integration refinements:
+
+- M04 selector API now returns typed block definitions and typed model/paper INSERT metadata (handle, owner, block name, OCS insertion point, XYZ scale, rotation and normal). The UI no longer asks the operator to type an INSERT handle or block name from memory; it populates both from the current, hash-verified L5 session evidence.
+- The M04 UI displays the measured source/target block base points and candidate rectangle bounds beside the anchor editor. Anchor pairs remain explicitly operator-supplied semantic assertions; no guessed corner pairing is silently accepted.
+- M04 preview and M06 manifest handlers now reserve the shared CAD busy gate while hashing and calculating. They cannot overlap a concurrent CAD mutation/plot task. Their defers release only the busy flag they acquired.
+- M06 CSV formula neutralization now checks the first non-whitespace Unicode rune, not just the first byte/rune. Source-path identity in output stems was increased from 32 to 48 bits.
+- A2+0.5 paper-size matching now applies the agreed independent tolerances: long edge ±0.50%, short edge ±1.25%, including portrait/landscape swaps. This is distinct from AutoCAD local-frame orientation verification.
+- L5 rectangle candidate detection now rejects LWPOLYLINE thickness other than zero; an extruded polyline cannot be promoted to a 2D frame candidate.
+- Added regression cases for the 1.01% short-edge deviation, long-edge 0.60% rejection, short-edge 1.30% rejection, CSV formulas preceded by whitespace, typed M04 selector metadata, and M04/M06 concurrency guards.
+- Added tools/check_r3_contracts.py plus unit tests. CI now checks both core.lsp and l5_measure.lsp parenthesis/string balance, then runs the R3 source-contract gate after the existing R2 preservation gate.
+
+These are source changes and contract tests. They do not turn any M04 candidate into a write operation or any M06 manifest into a print job.
+
+## 8. Additional candidate-only validation from the retained FIX5 archive
+
+The FIX5 source archive and full package were materialized from the personal Library and independently inspected. The source archive contains 76 ZIP members; its embedded source/embedded_pdf_worker.exe is still exactly 29 bytes (CDRP_WORKER_NOT_PACKAGED_YET), not a usable Windows PE worker.
+
+A fresh isolated run against the FIX5 source archive only completed:
+
+| Check | Result |
+|---|---|
+| Go tests | PASS |
+| Go race tests | PASS |
+| Go vet | PASS |
+| Python PDF pipeline tests | PASS, 6/6 |
+| Node inline UI syntax | PASS |
+| Windows amd64 cross-build | PASS, PE32+ |
+| Windows 386 cross-build | PASS, PE32 |
+
+This is independent candidate evidence for the retained FIX5 source, not a full test of the exact R2-derived GitHub branch. The cross-builds used the FIX5 source tree and do not establish that the current canonical R3 branch builds.
+
+## 9. Updated release and CI gates
+
+- The two GitHub Actions workflows still fail before runner allocation: runner_id=0, empty runner name, no execution steps, no downloadable job log. The updated CI workflow has not yet run any code steps.
+- The exact R3 branch has not been compiled/tested in a local checkout in this runtime. Treat its integrated build status as NOT_VERIFIED, not PASS.
+- The FIX5 portable PDF worker remains blocked by the 29-byte placeholder. Source-development fallback to external Python is not a self-contained portable deployment.
+- The offline PDF cross-audit and post-processing pipeline have not yet been ported into this R2-derived branch. They remain the next source-integration target, with PDF provenance and visual approval explicitly false.
+- AutoCAD 2014 real-DWG measurement, GUI reopen, M04 alignment verification, PC3/CTB/media validation, and actual PDF/PNG output remain NOT_RUN.
+
+Batch 04B status: source-level hardening and static CI contracts committed; exact integrated branch build, AutoCAD host acceptance and PDF worker packaging remain open.
