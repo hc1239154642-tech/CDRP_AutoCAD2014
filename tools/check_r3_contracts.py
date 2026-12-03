@@ -37,7 +37,7 @@ def check(root: Path) -> list[str]:
         if marker not in engine:
             errors.append(f"engine.go missing read-only MEASURE contract: {marker}")
     for marker in ("func makeL5StagingCopy", "os.CreateTemp", "shaFile(src)", "copied != before",
-                   "snapshotBefore", "snapshotAfter", "snapshotErr", "func checkNoDWGLock", '".dwl2'"):
+                   "snapshotBefore", "snapshotAfter", "snapshotErr", "func checkNoDWGLock", '".dwl2"'):
         if marker not in l5go:
             errors.append(f"l5_measure.go missing snapshot integrity contract: {marker}")
     dbmod, report_open = l5lsp.find('(getvar "DBMOD")'), l5lsp.find("(open logfile")

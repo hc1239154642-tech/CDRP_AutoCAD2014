@@ -70,10 +70,15 @@ class R2ContractGateTests(unittest.TestCase):
     def test_detects_lost_m03_marker_asset_and_canonical_ui(self):
         (self.root / "source" / "core.lsp").write_text('(getvar "DBMOD")', encoding="utf-8")
         (self.root / "source" / "main.go").write_text("//go:embed m06_plot.cs", encoding="utf-8")
-        (self.root / "source" / "ui" / "index.html").unlink()
+
+        # Run marker checks while all required files still exist. The checker
+        # intentionally returns early when a required file is missing.
         errors = check(self.root)
         self.assertTrue(any("cdrp:subclasses" in error for error in errors))
         self.assertTrue(any("m06_advanced_2018.lsp" in error for error in errors))
+
+        (self.root / "source" / "ui" / "index.html").unlink()
+        errors = check(self.root)
         self.assertTrue(any("source/ui/index.html" in error for error in errors))
 
 

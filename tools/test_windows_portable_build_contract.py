@@ -148,7 +148,7 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
             "$env:CDRP_PDF_BUNDLED_ONLY = '1'",
             "go test -count=1",
             "go vet ./...",
-            "test_r3_contracts.py",
+            "check_r3_contracts.py",
             "build -trimpath",
         ]
         positions = [BUILD.index(item) for item in ordered]
