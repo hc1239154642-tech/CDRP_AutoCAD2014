@@ -126,3 +126,37 @@ func sendSameFile(app *AppServer, req M04AlignRequest) *httptest.ResponseRecorde
 	body,_:=json.Marshal(req);request:=httptest.NewRequest(http.MethodPost,"/api/m04-align-preview",bytes.NewReader(body))
 	request.Header.Set("X-CDRP-Key","secret");response:=httptest.NewRecorder();app.route().ServeHTTP(response,request);return response
 }
+
+
+func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "source.dwg")
+	if err := os.WriteFile(file, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := shaFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ := m04TestFixture(t)
+	a.Source = file
+	a.SourceSHA256 = hash
+	app := newAppServer("secret", "")
+	app.files[pathKey(file)] = file
+	app.l5Audits[pathKey(file)] = a
+	request := httptest.NewRequest(http.MethodGet, "/api/m04-measured", nil)
+	request.Header.Set("X-CDRP-Key", "secret")
+	response := httptest.NewRecorder()
+	app.route().ServeHTTP(response, request)
+	if response.Code != 200 || !strings.Contains(response.Body.String(), file) {
+		t.Fatalf("fresh audit missing from selector: %d %s", response.Code, response.Body.String())
+	}
+	if err := os.WriteFile(file, []byte("after"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	app.route().ServeHTTP(response, request)
+	if response.Code != 200 || strings.Contains(response.Body.String(), file) {
+		t.Fatalf("stale audit still visible: %d %s", response.Code, response.Body.String())
+	}
+}
