@@ -57,11 +57,7 @@
     <label>容差 mm<input id="m04Tolerance" type="number" min="0.001" max="10" step="0.01" value="0.1"></label>
   </div>
   <label for="m04Anchors">语义锚点 JSON（局部坐标，至少 2 个，建议 3 个）</label>
-  <textarea id="m04Anchors" rows="4">[
-  {"semantic":"外框左下","source_local":[0,0,0],"target_local":[0,0,0]},
-  {"semantic":"外框右上","source_local":[594,420,0],"target_local":[594,420,0]},
-  {"semantic":"外框右下","source_local":[594,0,0],"target_local":[594,0,0]}
-]</textarea>
+  <textarea id="m04Anchors" rows="4">[]</textarea>
   <button type="button" onclick="previewM04Alignment()">计算 M04 对齐候选（不执行）</button>
   <pre id="m04Result" class="hint" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre>
   <h3>AutoCAD 2014 · 布局批量 PDF</h3>
