@@ -99,6 +99,8 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("run_l5_host_acceptance.ps1", PACKAGE)
         self.assertIn("INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW", PACKAGE)
         self.assertIn("SkipBuild", PACKAGE)
+        self.assertIn("$shaPath = $zipPath + '.sha256'", PACKAGE)
+        self.assertNotIn("\\${{ github.run_id }}", WORKFLOW)
 
     def test_build_does_not_mutate_go_source_during_format_check(self):
         self.assertIn("gofmt inspection", BUILD)

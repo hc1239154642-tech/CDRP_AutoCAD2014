@@ -101,7 +101,7 @@ jobs:
       - name: Assemble and verify first-round field-test ZIP
         shell: powershell
         run: |
-          $buildId = "ci-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ github.sha }}"
+          $buildId = "ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}"
           ./tools/package_r3_field_test.ps1 -BuildId $buildId -SkipBuild
 
       - name: Upload first-round Windows x64 test candidate
