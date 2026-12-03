@@ -22,8 +22,8 @@ func (a *AppServer) apiL5Measure(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	source := strings.Trim(strings.TrimSpace(req.Source), ""'")
-	console := strings.Trim(strings.TrimSpace(req.Console), ""'")
+	source := strings.Trim(strings.TrimSpace(req.Source), "\"'")
+	console := strings.Trim(strings.TrimSpace(req.Console), "\"'")
 	if source == "" || console == "" {
 		jsonError(w, http.StatusBadRequest, "必须指定已导入的 DWG 和 AutoCAD Core Console 完整路径")
 		return

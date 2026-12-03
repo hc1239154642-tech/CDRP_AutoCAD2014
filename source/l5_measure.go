@@ -158,9 +158,7 @@ func parseL5Measure(source, raw, hash string) (L5MeasureAudit, error) {
 	seenBlock := map[string]bool{}
 	seenXref := map[string]bool{}
 	seenEntity := map[string]bool{}
-	lines := strings.Split(strings.ReplaceAll(raw, "
-", "
-"), "
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "
 ")
 	if len(lines) > 1 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]

@@ -19,8 +19,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-if ($BuildId -notmatch '^[A-Za-z0-9._-]{4,64}
-$root = Split-Path -Parent $PSScriptRoot
+if ($BuildId -notmatch '^[A-Za-z0-9._-]{4,64}$root = Split-Path -Parent $PSScriptRoot
 $builder = Join-Path $PSScriptRoot 'build_windows_portable.ps1'
 $git = Get-Command git -ErrorAction Stop
 $head = (& $git.Source -C $root rev-parse HEAD 2>$null | Out-String).Trim()
@@ -132,8 +131,7 @@ try {
 ) {
     throw 'BuildId must contain 4-64 safe filename characters.'
 }
-if (-not [string]::IsNullOrWhiteSpace($Version) -and $Version -notmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?
-$root = Split-Path -Parent $PSScriptRoot
+if (-not [string]::IsNullOrWhiteSpace($Version) -and $Version -notmatch '^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$root = Split-Path -Parent $PSScriptRoot
 $builder = Join-Path $PSScriptRoot 'build_windows_portable.ps1'
 $git = Get-Command git -ErrorAction Stop
 $head = (& $git.Source -C $root rev-parse HEAD 2>$null | Out-String).Trim()
