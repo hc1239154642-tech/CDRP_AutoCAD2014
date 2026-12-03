@@ -1,0 +1,20 @@
+name: CDRP Runner Smoke
+
+on:
+  push:
+    branches:
+      - dev/r3-source-reconciliation
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner allocation
+        run: |
+          echo "CDRP_RUNNER_SMOKE=PASS"
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
