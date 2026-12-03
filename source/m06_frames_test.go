@@ -83,3 +83,17 @@ func TestClassifyFramePaperRejectsNonFiniteAndDegenerateDimensions(t *testing.T)
 		})
 	}
 }
+
+
+func TestRotatedA2Plus05AABBIsNotPromotedToVerifiedFrame(t *testing.T) {
+	// A 891x420 mm rectangle rotated about 30 degrees has an enlarged
+	// world AABB (approximately 981x809 mm). Extents alone cannot recover
+	// its local extension axis or prove that it is an A2+0.5 frame.
+	got := classifyFramePaper(980.9, 809.2)
+	if got.Paper != "" {
+		t.Fatalf("rotated world AABB was misclassified as %q", got.Paper)
+	}
+	if got.AxisEvidence != "WORLD_AABB_ONLY" || got.OrientationVerified {
+		t.Fatalf("rotated AABB was promoted to verified orientation: %+v", got)
+	}
+}
