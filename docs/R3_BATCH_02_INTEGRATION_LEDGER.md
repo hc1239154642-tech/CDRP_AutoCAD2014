@@ -175,3 +175,32 @@ After adding the R2 contract gate and CI invocation:
 ## 11. Versioned skill availability
 
 The Project Library search currently returns Software Development & Adversarial Audit Skill v1.8.0. The user-designated v1.8.2 final text was not found in the available Library sources during this batch. This report therefore does not claim to have read or applied unseen v1.8.2-only changes; the evidence-first, single-canonical-tree, real-parallelism and stop/retry rules from the available v1.8.0 text were followed.
+
+
+## 12. Round 3 — M04 A2+0.5 tolerance correction
+
+A source review of canonical `source/m06_frames.go` found a concrete mismatch: both short and long edge checks used 0.5%, while the accepted A2+0.5 rule requires a 1.25% short-edge tolerance and 0.5% long-edge tolerance.
+
+Implemented on the canonical branch:
+- `source/m06_frames.go`: short-edge threshold changed from 0.5% to 1.25%; long-edge threshold remains 0.5%. Commit `f3c4974a72c353d4d6ceea97ca320a778bcb7764`, blob `be09b079220327e875b72b5e6d01412b04930561`.
+- `source/m06_frames_test.go`: seven boundary cases for A2 exact, A2+0.5 exact, short-edge 1%, short-edge 1.25%, short-edge above 1.25%, long-edge within 0.5%, and long-edge above 0.5%. Commit `320a689860dcfe6010a2590873dad344312c306f`, blob `26185bd56ab1f75ec0e9fe00edb7a2853d84f708`.
+
+Isolated Go harness verification:
+- New tolerance implementation: `go test -count=1 -v ./...` PASS (7/7); `go vet ./...` PASS.
+- Differential negative control with the old 0.5% short-edge threshold: test fails exactly on 1% and 1.25% short-edge cases. This confirms the regression test detects the old defect.
+- This is an isolated function-level harness, **not** a full canonical Go build/test. Integrated CI remains blocked by runner allocation with no steps/logs.
+
+### Remaining M04 limitation — orientation evidence
+
+The same source still computes `long, short := math.Max(width, height), math.Min(width, height)`. The current FRAME protocol carries axis-aligned min/max extents, not ordered oriented frame vertices/extension-axis evidence. Therefore the tolerance defect is corrected, but the requirement to identify the actual extension axis/orientation is **NOT_RESOLVED**. Do not mark M04 geometry recognition complete until the CAD-side FRAME protocol supplies real axis/orientation evidence and tests rotated/non-axis-aligned frames.
+
+## 13. Batch 02 current implementation state
+
+- Source reconciliation tool + tests: committed.
+- R2 compatibility contract gate + tests: committed.
+- R2 source overlay prevention: verified by 16-finding FIX5 negative control.
+- M04 short-edge tolerance correction: committed; isolated unit tests pass.
+- M04 extension-axis/orientation evidence: open.
+- FIX5 L5/M04/M06 modules: not yet integrated.
+- R2 bundle/source ZIP fresh byte verification: blocked by unavailable raw-byte materialization.
+- Full canonical build, GitHub CI, AutoCAD 2014/2018 host, real PDF/PNG print output: not accepted / not tested.
