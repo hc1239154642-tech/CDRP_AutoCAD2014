@@ -5,6 +5,7 @@ on:
     branches:
       - dev/r3-source-reconciliation
       - r3/convergence-batch-01
+      - r3/convergence-batch-02
     paths:
       - 'source/**'
       - 'tools/**'
