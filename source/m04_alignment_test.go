@@ -170,3 +170,19 @@ func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
 		t.Fatalf("stale audit still visible: %d %s", response.Code, response.Body.String())
 	}
 }
+
+
+func TestM04PreviewSerializesAgainstActiveCADMutation(t *testing.T) {
+	app := newAppServer("secret", "")
+	app.busy = true
+	req := httptest.NewRequest(http.MethodPost, "/api/m04-align-preview", strings.NewReader("{}"))
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("M04 preview must not overlap active CAD mutation: %d %s", res.Code, res.Body.String())
+	}
+	if !app.busy {
+		t.Fatal("M04 preview incorrectly cleared another job's busy flag")
+	}
+}
