@@ -7,9 +7,9 @@ import (
 
 func TestA2Plus05EdgeSpecificSizeTolerance(t *testing.T) {
 	cases := []struct {
-		name         string
+		name          string
 		width, height float64
-		want         string
+		want          string
 	}{
 		{"A2 exact", 594, 420, "A2"},
 		{"A2 plus 0.5 exact", 891, 420, "A2+0.5"},
@@ -22,16 +22,15 @@ func TestA2Plus05EdgeSpecificSizeTolerance(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := matchFramePaper(tc.width, tc.height); got != tc.want {
-				t.Fatalf("matchFramePaper(%g,%g)=%q, want %q", tc.width, tc.height, got, tc.want)
+				t.Fatalf("matchFramePaper(%g,%g)=%q,want %q", tc.width, tc.height, got, tc.want)
 			}
 		})
 	}
 }
 
-
 func TestA2Plus05AABBLongAxisIsExplicitButNotOrientationProof(t *testing.T) {
 	for _, tc := range []struct {
-		name, axis string
+		name, axis    string
 		width, height float64
 	}{
 		{"long edge on world X", "WORLD_X", 891, 420},
@@ -40,13 +39,13 @@ func TestA2Plus05AABBLongAxisIsExplicitButNotOrientationProof(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := classifyFramePaper(tc.width, tc.height)
 			if got.Paper != "A2+0.5" {
-				t.Fatalf("Paper=%q, want A2+0.5", got.Paper)
+				t.Fatalf("Paper=%q,want A2+0.5", got.Paper)
 			}
 			if got.AABBLongAxis != tc.axis {
-				t.Fatalf("AABBLongAxis=%q, want %q", got.AABBLongAxis, tc.axis)
+				t.Fatalf("AABBLongAxis=%q,want %q", got.AABBLongAxis, tc.axis)
 			}
 			if got.AxisEvidence != "WORLD_AABB_ONLY" || got.OrientationVerified {
-				t.Fatalf("AABB-only evidence was incorrectly promoted: %+v", got)
+				t.Fatalf("AABB-only evidence promoted: %+v", got)
 			}
 		})
 	}
@@ -56,19 +55,19 @@ func TestParseModelFrameMarksAABBOrientationUnverified(t *testing.T) {
 	parts := []string{"FRAME", "10", "XREF", "A2 TK", "0", "0", "891", "420", "Millimeters"}
 	got, ok := parseModelFrame(parts)
 	if !ok {
-		t.Fatal("expected valid FRAME record")
+		t.Fatal("expected valid FRAME")
 	}
 	if got.Paper != "A2+0.5" || got.AABBLongAxis != "WORLD_X" {
-		t.Fatalf("unexpected frame classification: %+v", got)
+		t.Fatalf("unexpected classification: %+v", got)
 	}
 	if got.AxisEvidence != "WORLD_AABB_ONLY" || got.OrientationVerified {
-		t.Fatalf("FRAME extents must not be represented as verified local orientation: %+v", got)
+		t.Fatalf("orientation incorrectly verified: %+v", got)
 	}
 }
 
 func TestClassifyFramePaperRejectsNonFiniteAndDegenerateDimensions(t *testing.T) {
 	for _, tc := range []struct {
-		name string
+		name          string
 		width, height float64
 	}{
 		{"nan", math.NaN(), 420},
