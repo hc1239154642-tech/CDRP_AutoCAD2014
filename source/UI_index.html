@@ -52,11 +52,12 @@
     <label class="grow">目标 DWG<select id="m04Target"></select></label>
   </div>
   <div class="row wrap">
-    <label>源 INSERT Handle<input id="m04SourceHandle" type="text" placeholder="例如 3E4"></label>
-    <label>目标本地块名<input id="m04TargetBlock" type="text" placeholder="例如 A2 TK"></label>
+    <label class="grow">源 INSERT<select id="m04SourceHandle"></select></label>
+    <label class="grow">目标本地块<select id="m04TargetBlock"></select></label>
     <label>容差 mm<input id="m04Tolerance" type="number" min="0.001" max="10" step="0.01" value="0.1"></label>
   </div>
-  <label for="m04Anchors">语义锚点 JSON（局部坐标，至少 2 个，建议 3 个）</label>
+  <pre id="m04GeometryEvidence" class="hint" style="max-height:150px;overflow:auto;white-space:pre-wrap">选择已测量图纸后，这里显示块基点、候选轮廓及 INSERT 变换参数。</pre>
+  <label for="m04Anchors">语义锚点 JSON（局部坐标，至少 2 个，建议 3 个；请按真实对应关系填写）</label>
   <textarea id="m04Anchors" rows="4">[]</textarea>
   <button type="button" onclick="previewM04Alignment()">计算 M04 对齐候选（不执行）</button>
   <pre id="m04Result" class="hint" style="max-height:220px;overflow:auto;white-space:pre-wrap"></pre>
@@ -806,19 +807,54 @@ async function measureL5(){
   }catch(e){status.textContent='测量失败：'+e.message}
   finally{button.disabled=false}
 }
+let m04MeasuredItems=[];
+function m04Item(path){return m04MeasuredItems.find(item=>item.source===path)}
+function m04FillSelect(select,items,placeholder,valueOf,labelOf,previous){
+  select.replaceChildren();
+  const empty=node('option',placeholder);empty.value='';select.append(empty);
+  for(const item of items){const option=node('option',labelOf(item));option.value=valueOf(item);select.append(option)}
+  if(previous&&Array.from(select.options).some(option=>option.value===previous))select.value=previous;
+}
+function m04PopulateSourceInserts(){
+  const item=m04Item($('m04Source').value),select=$('m04SourceHandle'),previous=select.value;
+  const rows=(item?.inserts||[]).filter(insert=>insert.owner==='MODEL'||insert.owner==='PAPER');
+  m04FillSelect(select,rows,'-- 选择源 INSERT --',row=>row.handle,row=>row.handle+' | '+row.block+' | '+row.owner,previous);
+  updateM04GeometryEvidence();
+}
+function m04PopulateTargetBlocks(){
+  const item=m04Item($('m04Target').value),select=$('m04TargetBlock'),previous=select.value;
+  const rows=(item?.blocks||[]).filter(block=>block.status==='SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED'&&block.rectangle_candidates===1);
+  m04FillSelect(select,rows,'-- 选择目标块定义 --',row=>row.name,row=>row.name+' | '+row.outline_min+' → '+row.outline_max,previous);
+  updateM04GeometryEvidence();
+}
+function updateM04GeometryEvidence(){
+  const source=m04Item($('m04Source').value),target=m04Item($('m04Target').value);
+  const insert=(source?.inserts||[]).find(row=>row.handle===$('m04SourceHandle').value);
+  const sourceBlock=(source?.blocks||[]).find(row=>row.name===insert?.block);
+  const targetBlock=(target?.blocks||[]).find(row=>row.name===$('m04TargetBlock').value);
+  const lines=[];
+  if(insert)lines.push('源 INSERT '+insert.handle+' / '+insert.owner+' / '+insert.block+'\n插入点 OCS: '+insert.origin_ocs+'\n比例 XYZ: '+insert.scale_x+', '+insert.scale_y+', '+insert.scale_z+'\n旋转 rad: '+insert.rotation+'\n法向: '+insert.normal);
+  if(sourceBlock)lines.push('源块基点: '+sourceBlock.base+'\n源块候选轮廓: '+sourceBlock.outline_min+' → '+sourceBlock.outline_max+'\n状态: '+sourceBlock.status);
+  if(targetBlock)lines.push('目标块基点: '+targetBlock.base+'\n目标块候选轮廓: '+targetBlock.outline_min+' → '+targetBlock.outline_max+'\n状态: '+targetBlock.status);
+  $('m04GeometryEvidence').textContent=lines.join('\n\n')||'请选择源 INSERT 和目标本地块，查看实际测量坐标。';
+}
 async function refreshM04Measured(){
   const status=$('m04Status');
   try{
-    const result=await api('/api/m04-measured');
+    const result=await api('/api/m04-measured'),previousSource=$('m04Source').value,previousTarget=$('m04Target').value;
+    m04MeasuredItems=result.items||[];
     for(const id of ['m04Source','m04Target']){
-      const select=$(id),previous=select.value;select.replaceChildren();
-      const placeholder=node('option','-- 选择已测量 DWG --');placeholder.value='';select.append(placeholder);
-      for(const item of result.items||[]){const option=node('option',item.source+' · '+item.frame_inserts.length+' INSERT');option.value=item.source;select.append(option)}
-      if(previous&&Array.from(select.options).some(x=>x.value===previous))select.value=previous;
+      const select=$(id),previous=id==='m04Source'?previousSource:previousTarget;
+      m04FillSelect(select,m04MeasuredItems,'-- 选择已测量 DWG --',item=>item.source,item=>item.source+' · '+item.inserts.length+' INSERT / '+item.blocks.length+' BLOCK',previous);
     }
-    status.textContent='本会话可用的 L5 测量证据：'+(result.items||[]).length+' 张 DWG。修改原图后必须重新测量。';
+    m04PopulateSourceInserts();m04PopulateTargetBlocks();
+    status.textContent='本会话可用的 L5 测量证据：'+m04MeasuredItems.length+' 张 DWG。修改原图后必须重新测量。';
   }catch(e){status.textContent='读取测量清单失败：'+e.message}
 }
+$('m04Source').addEventListener('change',m04PopulateSourceInserts);
+$('m04Target').addEventListener('change',m04PopulateTargetBlocks);
+$('m04SourceHandle').addEventListener('change',updateM04GeometryEvidence);
+$('m04TargetBlock').addEventListener('change',updateM04GeometryEvidence);
 async function previewM04Alignment(){
   const status=$('m04Status'),root=$('m04Result');
   try{
