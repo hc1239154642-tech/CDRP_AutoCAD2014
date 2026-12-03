@@ -19,7 +19,7 @@ def _field_names(body: str) -> set[str]:
 def check(root: Path) -> list[str]:
     source = root / "source"
     required = [source / "server.go", source / "core.lsp", source / "main.go",
-                source / "UI_index.html", source / "ui" / "index.html"]
+                source / "ui" / "index.html"]
     missing = [str(path.relative_to(root)) for path in required if not path.is_file()]
     if missing:
         return ["missing required source files: " + ", ".join(missing)]
@@ -60,8 +60,6 @@ def check(root: Path) -> list[str]:
         if asset not in main:
             errors.append(f"main.go no longer embeds R2 asset: {asset}")
 
-    if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
-        errors.append("UI_index.html and ui/index.html are not byte-identical")
     return errors
 
 
@@ -74,7 +72,7 @@ def main() -> int:
         for error in errors:
             print("FAIL:", error)
         return 1
-    print("PASS: R2 server, route, M03 safety, M06 asset and UI identity contracts preserved")
+    print("PASS: R2 server, route, M03 safety, M06 asset and canonical UI contracts preserved")
     return 0
 
 

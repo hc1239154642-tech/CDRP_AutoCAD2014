@@ -3,11 +3,10 @@
 ## 包内文件
 - `CDRP_AutoCAD2014_R3_PORTABLE_x64.exe`：Windows x64 便携测试程序，PDF Worker 已嵌入；目标机无需单独安装 Python。
 - `PORTABLE_BUILD_MANIFEST.json`：源码提交、EXE/Worker 哈希、构建依赖版本和验收边界。
-- `README_先读.md`：产品操作说明。
+- `README.md`：产品操作、构建条件及当前验收边界。
 - `docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md`：首轮实机验收清单。
 - `tools/collect_r3_field_evidence.ps1`：只读采集测试证据。
 - `tools/run_l5_host_acceptance.ps1`：对一次性 DWG 副本执行 L5 只读宿主测量。
-- `docs/R3_3_5_4_CONCENTRATED_INTEGRATION.md`：本批次集成记录。
 
 ## 测试前
 1. 在 Windows x64 测试机解压到可写目录，建议使用短英文路径，例如 `C:\CDRP_R3_TEST`。

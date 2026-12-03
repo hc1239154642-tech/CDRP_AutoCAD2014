@@ -34,12 +34,11 @@ class R3ContractTests(unittest.TestCase):
             "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
             "m06_pdf_post_test.go": "test",
             "m06_cross_audit_test.go": "test",
-            "UI_index.html": "m04PopulateSourceInserts\nm04PopulateTargetBlocks\nm04GeometryEvidence\npreviewM04Alignment\nbuildM06FusionManifest\ndownloadM06FusionCSV\nrunM06CrossAudit\nrunM06PDFProcess\ndownloadM06PDFScript",
+            "ui/index.html": "m04PopulateSourceInserts\nm04PopulateTargetBlocks\nm04GeometryEvidence\npreviewM04Alignment\nbuildM06FusionManifest\ndownloadM06FusionCSV\nrunM06CrossAudit\nrunM06PDFProcess\ndownloadM06PDFScript",
         }
         for name, text in files.items():
             (source / name).write_text(text, encoding="utf-8")
         (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\n")
-        (source / "ui" / "index.html").write_text(files["UI_index.html"], encoding="utf-8")
         (tools_dir / "build_windows_portable.ps1").write_text(
             "PyInstaller==6.22.3\nPyMuPDF==1.26.7\nPillow==12.3.0\nCDRP_PDF_BUNDLED_ONLY\n"
             "Check-PE $worker 131072\ngo test -count=1 -timeout=180s ./...\nGet-SHA256 $hostExe\n"
@@ -70,7 +69,7 @@ class R3ContractTests(unittest.TestCase):
             self.assertTrue(any("missing R3 route /api/m04-align-preview" in item for item in errors))
             self.assertTrue(any("forbidden mutation primitive" in item for item in errors))
 
-    def test_ui_parity_and_permission_boundary_fail_closed(self):
+    def test_canonical_ui_controls_and_permission_boundary_fail_closed(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.make_tree(root)
@@ -78,7 +77,7 @@ class R3ContractTests(unittest.TestCase):
             m06 = root / "source" / "m06_fusion.go"
             m06.write_text(m06.read_text().replace("M06PrintAllowed: false", "M06PrintAllowed: true"), encoding="utf-8")
             errors = check(root)
-            self.assertTrue(any("not byte-identical" in item for item in errors))
+            self.assertTrue(any("UI missing integrated R3 control" in item for item in errors))
             self.assertTrue(any("hard-code write and print permissions false" in item for item in errors))
 
 

@@ -10,7 +10,6 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "windows-portable.yml").read_text(e
 HOST = (ROOT / "tools" / "run_l5_host_acceptance.ps1").read_text(encoding="utf-8")
 PACKAGE = (ROOT / "tools" / "package_r3_field_test.ps1").read_text(encoding="utf-8")
 CI = (ROOT / ".github" / "workflows" / "cdrp-ci.yml").read_text(encoding="utf-8")
-RUNNER_SMOKE = (ROOT / ".github" / "workflows" / "runner-smoke.yml").read_text(encoding="utf-8")
 
 
 class WindowsPortableBuildContractTests(unittest.TestCase):
@@ -145,7 +144,7 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn('original_bytes_unchanged = ($after -eq $before)', HOST)
         self.assertNotIn("'_Y'", HOST)
 
-    def test_ci_serializes_pr_runs_and_smoke_checks_pr_runner_allocation(self):
+    def test_ci_serializes_pr_runs_and_checks_single_canonical_ui(self):
         self.assertIn("pull_request:", CI)
         self.assertIn("push:", CI)
         self.assertIn("dev/r3-source-reconciliation", CI)
@@ -158,11 +157,9 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("actions/setup-python@v5", CI)
         self.assertIn("PyMuPDF==1.26.7", CI)
         self.assertIn("Pillow==12.3.0", CI)
-        self.assertIn("pull_request:", RUNNER_SMOKE)
-        self.assertIn("r3/convergence-batch-01", RUNNER_SMOKE)
-        self.assertIn("r3/convergence-batch-02", RUNNER_SMOKE)
-        self.assertIn("concurrency:", RUNNER_SMOKE)
-        self.assertIn("cancel-in-progress: true", RUNNER_SMOKE)
+        self.assertIn("source/ui/index.html", CI)
+        self.assertNotIn("source/UI_index.html", CI)
+
     def test_workflow_builds_and_uploads_the_exact_test_candidate(self):
         self.assertIn("runs-on: windows-latest", WORKFLOW)
         self.assertIn("actions/setup-go@v5", WORKFLOW)

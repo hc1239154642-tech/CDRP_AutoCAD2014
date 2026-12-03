@@ -71,10 +71,9 @@ if ($manifest.distribution_gate -ne 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW')
 $files = @(
     @{ Source = $exe; Relative = 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe' },
     @{ Source = $manifestPath; Relative = 'PORTABLE_BUILD_MANIFEST.json' },
-    @{ Source = (Join-Path $root 'README_先读.md'); Relative = 'README_先读.md' },
+    @{ Source = (Join-Path $root 'README.md'); Relative = 'README.md' },
     @{ Source = (Join-Path $root 'docs\R3_FIRST_FIELD_TEST_PACKAGE_README.md'); Relative = 'docs/R3_FIRST_FIELD_TEST_PACKAGE_README.md' },
     @{ Source = (Join-Path $root 'docs\R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md'); Relative = 'docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md' },
-    @{ Source = (Join-Path $root 'docs\R3_3_5_4_CONCENTRATED_INTEGRATION.md'); Relative = 'docs/R3_3_5_4_CONCENTRATED_INTEGRATION.md' },
     @{ Source = (Join-Path $root 'tools\collect_r3_field_evidence.ps1'); Relative = 'tools/collect_r3_field_evidence.ps1' },
     @{ Source = (Join-Path $root 'tools\run_l5_host_acceptance.ps1'); Relative = 'tools/run_l5_host_acceptance.ps1' }
 )

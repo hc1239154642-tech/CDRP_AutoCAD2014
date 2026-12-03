@@ -13,7 +13,7 @@ def check(root: Path) -> list[str]:
         "m06_cross_audit.go", "m06_cross_http.go", "m06_pdf_post.go",
         "m06_pdf_pipeline.py", "m06_pdf_embedded.go", "embedded_pdf_worker.exe",
         "m06_pdf_post_test.go", "m06_cross_audit_test.go",
-        "UI_index.html", "ui/index.html",
+        "ui/index.html",
     ]
     missing = [name for name in required if not (source / name).is_file()]
     if missing:
@@ -23,7 +23,7 @@ def check(root: Path) -> list[str]:
     main, server, engine = read("main.go"), read("server.go"), read("engine.go")
     l5go, l5lsp, l5http = read("l5_measure.go"), read("l5_measure.lsp"), read("l5_measure_http.go")
     geometry, m04, m04http = read("l5_geometry.go"), read("m04_alignment.go"), read("m04_alignment_http.go")
-    m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("UI_index.html")
+    m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("ui/index.html")
     cross, crosshttp = read("m06_cross_audit.go"), read("m06_cross_http.go")
     pdfpost, pdfscript, worker = read("m06_pdf_post.go"), read("m06_pdf_pipeline.py"), read("m06_pdf_embedded.go")
     errors: list[str] = []
@@ -109,9 +109,6 @@ def check(root: Path) -> list[str]:
         # Explicit placeholder is permitted only because the source build remains non-portable.
         if "DEVELOPER_EXTERNAL_PYTHON" not in worker:
             errors.append("placeholder PDF worker lacks explicit developer-only fallback status")
-    if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
-        errors.append("UI_index.html and ui/index.html are not byte-identical")
-
     host_script_path = root / "tools" / "run_l5_host_acceptance.ps1"
     if not host_script_path.is_file():
         errors.append("missing tools/run_l5_host_acceptance.ps1")

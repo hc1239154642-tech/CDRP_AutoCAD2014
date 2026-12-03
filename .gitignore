@@ -1,7 +1,10 @@
 # Local Windows portable build outputs
 /.build_portable/
 /release/
-/releases/
+
+# Local test inputs and evidence (never commit user DWGs or machine-specific configs)
+/field-test-data/
+/evidence/
 
 # Python local environments and caches
 .venv/

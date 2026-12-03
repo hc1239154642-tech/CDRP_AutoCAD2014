@@ -83,21 +83,20 @@ jobs:
         working-directory: source
         run: go vet ./...
 
-      - name: Verify UI copies and JavaScript syntax
+      - name: Verify canonical UI JavaScript syntax
         shell: bash
         run: |
-          cmp --silent source/UI_index.html source/ui/index.html
+          test -s source/ui/index.html
           node <<'NODE'
           const fs = require('fs');
-          for (const path of ['source/UI_index.html', 'source/ui/index.html']) {
-            const html = fs.readFileSync(path, 'utf8');
-            const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)];
-            if (!scripts.length) throw new Error(path + ': no inline script found');
-            scripts.forEach((match, i) => {
-              try { new Function(match[1]); }
-              catch (error) { throw new Error(path + ' script ' + i + ': ' + error.message); }
-            });
-          }
+          const path = 'source/ui/index.html';
+          const html = fs.readFileSync(path, 'utf8');
+          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script\\s*>/gi)];
+          if (!scripts.length) throw new Error(path + ': no inline script found');
+          scripts.forEach((match, i) => {
+            try { new Function(match[1]); }
+            catch (error) { throw new Error(path + ' script ' + i + ': ' + error.message); }
+          });
           NODE
 
       - name: Verify AutoLISP parenthesis balance

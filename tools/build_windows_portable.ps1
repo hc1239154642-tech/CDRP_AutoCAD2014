@@ -70,8 +70,7 @@ $evidenceCollector = Join-Path $root 'tools\collect_r3_field_evidence.ps1'
 $l5HostAcceptance = Join-Path $root 'tools\run_l5_host_acceptance.ps1'
 $build = Join-Path $root '.build_portable'
 $fixture = Join-Path $build 'a4_fixture.pdf'
-$upperUI = Join-Path $src 'UI_index.html'
-$lowerUI = Join-Path $src 'ui\index.html'
+$canonicalUI = Join-Path $src 'ui\index.html'
 $workerTarget = Join-Path $src 'embedded_pdf_worker.exe'
 $venv = Join-Path $build 'venv'
 $dist = Join-Path $build 'worker_dist'
@@ -119,10 +118,8 @@ if (-not (Test-Path -LiteralPath $script)) { throw "Missing PDF pipeline: $scrip
 foreach ($testAsset in @($fieldChecklist, $evidenceCollector, $l5HostAcceptance)) {
     if (-not (Test-Path -LiteralPath $testAsset -PathType Leaf)) { throw "Missing first-round field-test asset: $testAsset" }
 }
-if (-not (Test-Path -LiteralPath $upperUI) -or -not (Test-Path -LiteralPath $lowerUI)) { throw 'Missing UI source copy.' }
-$upperBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($upperUI))
-$lowerBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($lowerUI))
-if ($upperBytes -ne $lowerBytes) { throw 'UI_index.html and ui/index.html differ; synchronize source before building.' }
+if (-not (Test-Path -LiteralPath $canonicalUI -PathType Leaf)) { throw 'Missing canonical UI source: source/ui/index.html' }
+if ((Get-Item -LiteralPath $canonicalUI).Length -lt 1000) { throw 'Canonical UI source is unexpectedly small.' }
 
 if ([string]::IsNullOrWhiteSpace($GoExecutable)) {
     $goCommand = Get-Command go -ErrorAction Stop
