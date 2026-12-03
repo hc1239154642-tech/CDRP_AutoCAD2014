@@ -27,3 +27,8 @@
 2. Linux CI must pass Go tests, Race, Vet, Python PDF tests, UI and AutoLISP contracts.
 3. Windows x64 build must pass exact worker tests, manifest/PE validation and upload the first-round test artifact.
 4. Then run the AutoCAD 2014 first-field checklist and retain actual evidence.
+
+## First-round package assembly
+- A dedicated PowerShell packager verifies the current Git HEAD against the build manifest, rechecks EXE SHA-256/byte count and acceptance/licensing gates, assembles the EXE plus first-field checklist and evidence scripts into one ZIP, then verifies the ZIP entry list and writes a SHA-256 sidecar.
+- Windows CI now uploads the complete ZIP and its checksum alongside the standalone EXE and manifest.
+- If hosted runners are unavailable, the same packager can build and assemble the candidate directly on a clean Windows x64 checkout using the documented one-command local build path.

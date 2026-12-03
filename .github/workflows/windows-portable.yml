@@ -98,6 +98,12 @@ jobs:
           if ($manifest.distribution_gate -ne 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW') { throw "Unexpected distribution gate." }
           if ($manifest.autocad_2014_real_plot -ne 'NOT RUN' -or $manifest.pdf_visual_acceptance -ne 'NOT APPROVED') { throw "Manifest must not claim real plot or visual acceptance." }
 
+      - name: Assemble and verify first-round field-test ZIP
+        shell: powershell
+        run: |
+          $buildId = "ci-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ github.sha }}"
+          ./tools/package_r3_field_test.ps1 -BuildId $buildId -SkipBuild
+
       - name: Upload first-round Windows x64 test candidate
         uses: actions/upload-artifact@v4
         with:
@@ -105,8 +111,7 @@ jobs:
           path: |
             release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe
             release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/PORTABLE_BUILD_MANIFEST.json
-            docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md
-            tools/collect_r3_field_evidence.ps1
-            tools/run_l5_host_acceptance.ps1
+            release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/CDRP_AutoCAD2014_R3_FIRST_FIELD_TEST_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}.zip
+            release/R3_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}/CDRP_AutoCAD2014_R3_FIRST_FIELD_TEST_ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}.zip.sha256
           if-no-files-found: error
           retention-days: 14

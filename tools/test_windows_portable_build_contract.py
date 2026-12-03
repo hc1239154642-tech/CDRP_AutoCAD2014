@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = (ROOT / "tools" / "build_windows_portable.ps1").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github" / "workflows" / "windows-portable.yml").read_text(encoding="utf-8")
 HOST = (ROOT / "tools" / "run_l5_host_acceptance.ps1").read_text(encoding="utf-8")
+PACKAGE = (ROOT / "tools" / "package_r3_field_test.ps1").read_text(encoding="utf-8")
 CI = (ROOT / ".github" / "workflows" / "cdrp-ci.yml").read_text(encoding="utf-8")
 RUNNER_SMOKE = (ROOT / ".github" / "workflows" / "runner-smoke.yml").read_text(encoding="utf-8")
 
@@ -88,6 +89,17 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("$manifest.embedded_worker_sha256 -match", WORKFLOW)
         self.assertEqual(WORKFLOW.count("- name: Upload first-round"), 1)
         self.assertIn("$manifest.autocad_2014_real_plot -ne 'NOT RUN'", WORKFLOW)
+    def test_package_script_verifies_and_contains_all_field_test_assets(self):
+        self.assertIn("source_commit_sha", PACKAGE)
+        self.assertIn("host_sha256", PACKAGE)
+        self.assertIn("host_bytes", PACKAGE)
+        self.assertIn("ZipFile]::OpenRead", PACKAGE)
+        self.assertIn("R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md", PACKAGE)
+        self.assertIn("collect_r3_field_evidence.ps1", PACKAGE)
+        self.assertIn("run_l5_host_acceptance.ps1", PACKAGE)
+        self.assertIn("INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW", PACKAGE)
+        self.assertIn("SkipBuild", PACKAGE)
+
     def test_build_does_not_mutate_go_source_during_format_check(self):
         self.assertIn("gofmt inspection", BUILD)
         self.assertIn(" -l $goFiles", BUILD)
@@ -153,6 +165,8 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("actions/setup-python@v5", WORKFLOW)
         self.assertIn("r3/convergence-batch-02", WORKFLOW)
         self.assertIn("./tools/build_windows_portable.ps1", WORKFLOW)
+        self.assertIn("./tools/package_r3_field_test.ps1 -BuildId $buildId -SkipBuild", WORKFLOW)
+        self.assertIn("CDRP_AutoCAD2014_R3_FIRST_FIELD_TEST_", WORKFLOW)
         self.assertIn("actions/upload-artifact@v4", WORKFLOW)
         self.assertIn("if-no-files-found: error", WORKFLOW)
         self.assertIn("github.run_attempt", WORKFLOW)
