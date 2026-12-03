@@ -139,3 +139,9 @@ AutoCAD 2014/2018, current-CAD APPLOAD, Core Console real DWG scan, XREF Found A
 Added a fifth test function: a 891×420 mm rectangle rotated approximately 30 degrees has a world AABB near 980.9×809.2 mm. The classifier must not call this AABB an A2+0.5 frame and must keep orientation unverified. The exact module harness now passes 5 test functions / 15 subtests plus go vet. This still does not provide CAD-local OCS vertices; it deliberately prevents the current extents-only protocol from pretending to know them.
 
 Latest source test commit: 5cd6bf61b6034ac803458f6a27cf1ada8ed75d6d.
+
+
+Latest CI triggered by the rotated-frame regression commit 5cd6bf61b6034ac803458f6a27cf1ada8ed75d6d:
+- Main CI run 47013010673: job has no execution steps/logs (steps=null).
+- Runner smoke run 47013010698: job has no execution steps/logs (steps=null).
+Both remain ENVIRONMENT_BLOCKED / NOT_RUN. No retry was issued.
