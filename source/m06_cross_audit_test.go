@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,5 +117,22 @@ func TestM06CrossAuditRejectsChangedDWGAndPDFSymlink(t *testing.T) {
 	defer cancel()
 	if _, err := m06CrossAudit(ctx, manifest, pdfDir); err == nil {
 		t.Fatal("changed source DWG accepted by cross-audit")
+	}
+}
+
+
+func TestM06CrossAuditHTTPRejectsConcurrentCADMutation(t *testing.T) {
+	app := newAppServer("secret", "")
+	app.busy = true
+	body := strings.NewReader(`{"sources":["C:/not-imported.dwg"],"pc3":"DWG To PDF.pc3","plot_style":"monochrome.ctb","output_dir":"C:/pdf"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/m06-cross-audit", body)
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != http.StatusConflict {
+		t.Fatalf("cross-audit overlapped CAD mutation: %d %s", res.Code, res.Body.String())
+	}
+	if !app.busy {
+		t.Fatal("cross-audit cleared another task's busy flag")
 	}
 }
