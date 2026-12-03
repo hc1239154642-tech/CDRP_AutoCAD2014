@@ -238,10 +238,10 @@ func m06BuildManifest(audits []L5MeasureAudit, requested []string, opts M06Fusio
 					row.Blockers = append(row.Blockers, reason)
 				} else {
 					row.WorldBounds = world
-					min, _ := l5XY(b.OutlineMin)
-					max, _ := l5XY(b.OutlineMax)
+					worldWidth := row.WorldBounds.MaxX - row.WorldBounds.MinX
+					worldHeight := row.WorldBounds.MaxY - row.WorldBounds.MinY
 					if mmOK && opts.ScaleDenominator > 0 && l5Finite(opts.ScaleDenominator) {
-						row.Paper, row.Orientation = l5Paper((max.X-min.X)*in.ScaleX, (max.Y-min.Y)*in.ScaleY, mm, opts.ScaleDenominator)
+						row.Paper, row.Orientation = l5Paper(worldWidth, worldHeight, mm, opts.ScaleDenominator)
 					}
 					if row.Paper == "" {
 						row.Blockers = append(row.Blockers, "PAPER_SIZE_SCALE_UNMATCHED")
