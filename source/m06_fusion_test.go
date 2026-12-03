@@ -136,3 +136,18 @@ func TestM06FusionRotatedWindowUsesWorldPaperOrientationButStaysBlocked(t *testi
 		t.Fatal("rotated plot window must remain blocked pending AutoCAD host review")
 	}
 }
+
+
+func TestM06CSVFormulaNeutralizationIgnoresLeadingWhitespace(t *testing.T) {
+	for _, value := range []string{"=1+1", " +SUM(1,1)", "\t=cmd|' /C calc'!A0", "\n@SUM(A1:A2)", "\u00a0-1+1"} {
+		got := m06CSVSafe(value)
+		if !strings.HasPrefix(got, "'") {
+			t.Fatalf("formula marker after whitespace was not neutralized: %q -> %q", value, got)
+		}
+	}
+	for _, value := range []string{"plain text", "  ordinary title", "A2+0.5"} {
+		if got := m06CSVSafe(value); got != value {
+			t.Fatalf("ordinary text changed: %q -> %q", value, got)
+		}
+	}
+}
