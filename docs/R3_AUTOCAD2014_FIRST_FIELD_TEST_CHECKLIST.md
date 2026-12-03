@@ -40,6 +40,7 @@
 
 | ID | 输入 / 场景 | 预期 |
 |---|---|---|
+| L5-00 | 对测试副本运行 `tools/run_l5_host_acceptance.ps1 -DwgPath ... -AccoreConsolePath ...` | 使用副本启动 AutoCAD Core Console，检查 ACADVER=19.1、L5 TSV 协议和原 DWG/副本前后哈希；此项仅为 L5 Core Console 烟测，不代表完整 GUI 验收 |
 | L5-01 | 已保存、干净、普通 DWG；INSUNITS=4 | 输出协议 `CDRP_L5_MEASURE_V1`；列出图层、块、INSERT、XREF、布局和候选图框 |
 | L5-02 | 图纸有未保存修改（DBMOD 非 0） | 在打开/截断报告前拒绝；原报告若预先存在，其哈希不变 |
 | L5-03 | 4 点闭合矩形 LWPOLYLINE，Z=0、法向 +Z、厚度/宽度/bulge=0 | 仅标记为矩形候选，不宣称已确认图框 |
