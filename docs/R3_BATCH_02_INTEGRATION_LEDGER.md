@@ -136,3 +136,42 @@ On current source/docs HEAD `d65f7f04db289cd4f42f491d85349b48b99b00a5`, tree `59
 The canonical source branch has only audit/tooling/documentation/workflow changes in Batch 02. No FIX5 product source file has yet been copied into the canonical R2 tree. This is intentional: the eight shared-file conflicts and ten R2-only files require a source-level semantic merge; the local runtime does not have the canonical private checkout, the R2 Project bundle/source ZIP has no authorized raw-byte materialization path, and both GitHub Actions jobs currently have no runner steps. Until an integrated checkout is available and compiled, do not label any candidate-only module as integrated.
 
 Next implementation gate: obtain a clean local checkout of the exact canonical commit/tree and the verified R2 bundle/source archive, then transplant unique modules in dependency order and merge shared files serially. If those exact inputs remain unavailable, continue read-only source/API contract review only; do not invent an integrated build.
+
+
+## 9. Round 2 — R2 contract freeze and regression detector
+
+Added:
+- `tools/check_r2_contracts.py` — commit `934b181b8a60313979abc11cc9f7bec769d635d7`.
+- `tools/test_r2_contracts.py` — commit `b2a22fa96ab09776fc75b5e4d58bbb421feaa54b`.
+- CI now runs the reconciliation and R2 contract unit tests, then runs the R2 contract checker against the checked-out canonical tree.
+
+Local contract-test suite: 6/6 PASS (3 source-reconciliation tests + 3 R2 contract-gate tests).
+
+The checker was deliberately run against the FIX5 candidate tree as a negative control. It exits 1 and reports **16 concrete R2 contract regressions**:
+1. JobState.ScanToken removed.
+2. Preview.ModelFrames, FrameError, PlotStyleMode and PlotLayouts removed.
+3. ResultRow.FrameChecksum, ModelFrames and FrameError removed.
+4. RequestApply.ScanToken removed.
+5. AppServer.drawingScans, nativePlot and plotCatalog removed.
+6. R2 routes `/api/replan`, `/api/m06-frame`, `/api/m06-plot` removed.
+7. M03 subclass, XData, proxy-byte and Tianzheng read-only markers removed from FIX5 core.lsp.
+8. R2 embedded assets `m06_advanced_2018.lsp`, `m06_frame_template.dxf`, `m06_plot.cs`, `xref_report.cs` omitted from FIX5 main.go.
+
+This is not a test failure of the canonical branch; it is a deliberate negative-control result proving the gate catches the exact unsafe overlay regression.
+
+### M04 geometry preservation requirement
+
+The M04 integration must preserve the existing A2+0.5 long-frame contract: 891 × 420 mm, with the 891 mm axis treated as the extension direction. Keep the direction-aware short-edge tolerance 1.25% and long-edge tolerance 0.5%; do not classify the 420 mm short edge as an enlarged frame or substitute an undirected bounding-box match. This is a required regression gate, not yet a newly host-verified result.
+
+## 10. Latest Git / CI snapshot
+
+After adding the R2 contract gate and CI invocation:
+- Branch HEAD: `6fbe751731a6a23f843d66a5cecdd37808c8a56b`
+- Tree: `33b00998b55d524dd983348393dba1c11c19039f`
+- CI run `47009175463`: completed with failure, job has `steps=null` and `steps=[]`, no runner logs.
+- Runner smoke `47009175270`: completed with failure, job has `steps=null` and `steps=[]`, no runner logs.
+- These automatically triggered runs confirm the same runner-allocation/environment block. No manual retries were made after the one controlled retry and smoke diagnostic.
+
+## 11. Versioned skill availability
+
+The Project Library search currently returns Software Development & Adversarial Audit Skill v1.8.0. The user-designated v1.8.2 final text was not found in the available Library sources during this batch. This report therefore does not claim to have read or applied unseen v1.8.2-only changes; the evidence-first, single-canonical-tree, real-parallelism and stop/retry rules from the available v1.8.0 text were followed.
