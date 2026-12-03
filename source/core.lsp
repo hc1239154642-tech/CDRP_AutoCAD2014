@@ -1,4 +1,4 @@
-; CAD Drawing Repair Pro / AutoCAD 2014 / TEST 0.1.5
+; CAD Drawing Repair Pro / AutoCAD 2014 / R3 FIELD TEST
 ; Core-console compatible: NO ActiveX, no vla-, no vlax- calls.
 ; Supported write: local SHX STYLE main/big, simple TEXT/MTEXT/ATTRIB/ATTDEF.
 ; XREF direct Saved Path supports guarded -XREF Path (interactive testing needed).
@@ -400,5 +400,5 @@
       (princ "\nCDRP: import this scan report only for the saved DWG.")))
   (princ))
 
-(princ "\nCDRP AutoCAD 2014 TEST 0.1.5 loaded. Command: CDRP_SCAN")
+(princ "\nCDRP AutoCAD 2014 R3 FIELD TEST loaded. Command: CDRP_SCAN")
 (princ)

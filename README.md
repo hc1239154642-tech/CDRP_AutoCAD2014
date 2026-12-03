@@ -1,6 +1,6 @@
 # CAD Drawing Repair Pro（CDRP）· AutoCAD 2014
 
-**R3 集成候选｜Windows 构建及 AutoCAD 2014 实机验收尚未完成**
+**R3 集成候选｜Windows x64 首轮实机测试候选**
 
 CDRP 是面向 AutoCAD 2014 的批量图纸检查、图框与打印流程辅助工具。当前 R3 集成包含 L5 只读宿主测量、M04 图框几何对齐预览、M06 批量任务与 PDF 流程检查。所有未完成实机验证的功能均按候选状态处理。
 
