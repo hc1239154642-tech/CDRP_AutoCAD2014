@@ -65,6 +65,11 @@ var l5Papers = []struct {
 
 // l5Paper is only a candidate paper-size match. It does not verify PC3 media,
 // orientation, printable margins, plot origin, or AutoCAD viewport behavior.
+func l5PaperDimensionMatch(actual, expected, relativeTolerance float64) bool {
+	return l5Finite(actual) && l5Finite(expected) && expected > 0 &&
+		math.Abs(actual-expected) <= expected*relativeTolerance
+}
+
 func l5Paper(w, h, mmPerUnit, scale float64) (string, string) {
 	if !l5Finite(w) || !l5Finite(h) || !l5Finite(mmPerUnit) || !l5Finite(scale) ||
 		w <= 0 || h <= 0 || mmPerUnit <= 0 || scale <= 0 {
@@ -72,10 +77,11 @@ func l5Paper(w, h, mmPerUnit, scale float64) (string, string) {
 	}
 	a, b := w*mmPerUnit/scale, h*mmPerUnit/scale
 	for _, paper := range l5Papers {
-		if math.Abs(a-paper.w) <= 1.5 && math.Abs(b-paper.h) <= 1.5 {
+		// Product drawing rule: long edge ±0.50%; short edge ±1.25%.
+		if l5PaperDimensionMatch(a, paper.w, 0.005) && l5PaperDimensionMatch(b, paper.h, 0.0125) {
 			return paper.name, "LANDSCAPE"
 		}
-		if math.Abs(a-paper.h) <= 1.5 && math.Abs(b-paper.w) <= 1.5 {
+		if l5PaperDimensionMatch(a, paper.h, 0.0125) && l5PaperDimensionMatch(b, paper.w, 0.005) {
 			return paper.name, "PORTRAIT"
 		}
 	}
