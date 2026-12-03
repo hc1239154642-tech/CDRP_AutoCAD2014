@@ -66,11 +66,22 @@ jobs:
           ./tools/build_windows_portable.ps1 -PythonCommand python -BuildId $buildId
           if ($LASTEXITCODE -ne 0) { throw "Portable build failed: $LASTEXITCODE" }
           $release = "release/R3_$buildId"
-          if (-not (Test-Path "$release/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe")) { throw "Missing host EXE" }
-          if (-not (Test-Path "$release/PORTABLE_BUILD_MANIFEST.json")) { throw "Missing build manifest" }
+          $exe = Join-Path $release 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe'
+          $manifestPath = Join-Path $release 'PORTABLE_BUILD_MANIFEST.json'
+          if (-not (Test-Path $exe -PathType Leaf)) { throw "Missing host EXE" }
+          if (-not (Test-Path $manifestPath -PathType Leaf)) { throw "Missing build manifest" }
           if (-not (Test-Path "docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md")) { throw "Missing field-test checklist" }
           if (-not (Test-Path "tools/collect_r3_field_evidence.ps1")) { throw "Missing evidence collector" }
           if (-not (Test-Path "tools/run_l5_host_acceptance.ps1")) { throw "Missing L5 host test script" }
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $actualHostHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedSourceSha = "${{ github.sha }}".ToLowerInvariant()
+          if ($manifest.source_commit_sha -ne $expectedSourceSha) { throw "Manifest source SHA does not match this workflow commit." }
+          if ($manifest.host_sha256 -ne $actualHostHash) { throw "Manifest host SHA-256 does not match the EXE." }
+          if ($manifest.host_pe_machine -ne 'AMD64 / PE32+' -or $manifest.host_subsystem -ne 'WINDOWS_GUI') { throw "Host PE contract mismatch." }
+          if ($manifest.worker_pe_machine -ne 'AMD64 / PE32+' -or $manifest.worker_subsystem -ne 'WINDOWS_CUI') { throw "Embedded worker PE contract mismatch." }
+          if ($manifest.distribution_gate -ne 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW') { throw "Unexpected distribution gate." }
+          if ($manifest.autocad_2014_real_plot -ne 'NOT RUN' -or $manifest.pdf_visual_acceptance -ne 'NOT APPROVED') { throw "Manifest must not claim real plot or visual acceptance." }
 
       - name: Upload first-round Windows x64 test candidate
         uses: actions/upload-artifact@v4

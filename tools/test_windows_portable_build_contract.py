@@ -42,12 +42,42 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn('GITHUB_SHA', BUILD)
         self.assertIn('Checked-out Git HEAD differs from GITHUB_SHA', BUILD)
 
-    def test_pe_validation_checks_x64_machine_and_pe32_plus(self):
+    def test_pe_validation_checks_x64_machine_pe32_plus_and_subsystem(self):
         self.assertIn("0x00004550", BUILD)
         self.assertIn("0x8664", BUILD)
         self.assertIn("0x020b", BUILD)
         self.assertIn("PE machine is not AMD64", BUILD)
+        self.assertIn("$ExpectedSubsystem", BUILD)
+        self.assertIn("Check-PE $worker 131072 3", BUILD)
+        self.assertIn("Check-PE $workerTarget 131072 3", BUILD)
+        self.assertIn("Check-PE $hostExe 1048576 2", BUILD)
 
+    def test_build_lock_is_acquired_before_release_directory_creation(self):
+        self.assertIn("$releaseCreated = $false", BUILD)
+        self.assertLess(BUILD.index("[IO.File]::Open($buildLockPath"), BUILD.index("New-Item -ItemType Directory -Path $release"))
+        self.assertIn("if ($releaseCreated)", BUILD)
+        self.assertIn("$buildLock.Dispose()", BUILD)
+
+    def test_worker_build_dependencies_are_exactly_pinned(self):
+        self.assertIn("PyInstaller==6.22.3", BUILD)
+        self.assertIn("PyMuPDF==1.26.7", BUILD)
+        self.assertIn("Pillow==12.3.0", BUILD)
+        self.assertIn("PyInstaller.__version__ == '6.22.3'", BUILD)
+        self.assertIn("fitz.VersionBind == '1.26.7'", BUILD)
+        self.assertIn("PIL.__version__ == '12.3.0'", BUILD)
+
+    def test_manifest_records_subsystem_and_build_script_hash(self):
+        self.assertIn("worker_subsystem = 'WINDOWS_CUI'", BUILD)
+        self.assertIn("host_subsystem = 'WINDOWS_GUI'", BUILD)
+        self.assertIn("build_script_sha256 = (Get-SHA256 $PSCommandPath)", BUILD)
+
+    def test_windows_workflow_verifies_manifest_and_host_hash_before_upload(self):
+        self.assertIn("ConvertFrom-Json", WORKFLOW)
+        self.assertIn("$manifest.source_commit_sha", WORKFLOW)
+        self.assertIn("$manifest.host_sha256 -ne $actualHostHash", WORKFLOW)
+        self.assertIn("$manifest.host_subsystem -ne 'WINDOWS_GUI'", WORKFLOW)
+        self.assertIn("$manifest.worker_subsystem -ne 'WINDOWS_CUI'", WORKFLOW)
+        self.assertIn("$manifest.autocad_2014_real_plot -ne 'NOT RUN'", WORKFLOW)
     def test_build_does_not_mutate_go_source_during_format_check(self):
         self.assertIn("gofmt inspection", BUILD)
         self.assertIn(" -l $goFiles", BUILD)

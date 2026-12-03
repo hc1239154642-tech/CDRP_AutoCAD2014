@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Stop'
 function Assert-OK([string] $Step) {
     if ($LASTEXITCODE -ne 0) { throw "$Step failed with exit code $LASTEXITCODE" }
 }
-function Check-PE([string] $Path, [long] $MinimumBytes) {
+function Check-PE([string] $Path, [long] $MinimumBytes, [int] $ExpectedSubsystem = 0) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing file: $Path" }
     $item = Get-Item -LiteralPath $Path
     if ($item.Length -lt $MinimumBytes) { throw "File too small to be a usable PE: $Path ($($item.Length) bytes)" }
@@ -30,16 +30,26 @@ function Check-PE([string] $Path, [long] $MinimumBytes) {
         if ($reader.ReadUInt16() -ne 0x5A4D) { throw "MZ signature missing: $Path" }
         $stream.Position = 0x3c
         $peOffset = $reader.ReadInt32()
-        if ($peOffset -lt 0x40 -or $peOffset -gt ($stream.Length - 26)) {
-            throw "Invalid PE header offset: $Path"
+        if ($peOffset -lt 0x40 -or $peOffset -gt ($stream.Length - 94)) {
+            throw "Invalid PE header offset or truncated PE32+ header: $Path"
         }
         $stream.Position = $peOffset
         if ($reader.ReadUInt32() -ne 0x00004550) { throw "PE signature missing: $Path" }
         $machine = $reader.ReadUInt16()
         if ($machine -ne 0x8664) { throw "PE machine is not AMD64 (0x8664): $Path" }
+        $stream.Position = $peOffset + 20
+        $optionalSize = $reader.ReadUInt16()
+        if ($optionalSize -lt 70 -or ($peOffset + 24 + $optionalSize) -gt $stream.Length) {
+            throw "PE optional header is truncated or too small for subsystem validation: $Path"
+        }
         $stream.Position = $peOffset + 24
         $optionalMagic = $reader.ReadUInt16()
         if ($optionalMagic -ne 0x020b) { throw "PE optional header is not PE32+ x64: $Path" }
+        $stream.Position = $peOffset + 24 + 68
+        $subsystem = $reader.ReadUInt16()
+        if ($ExpectedSubsystem -ne 0 -and $subsystem -ne $ExpectedSubsystem) {
+            throw "PE subsystem $subsystem does not match expected $ExpectedSubsystem: $Path"
+        }
     } finally {
         $reader.Dispose()
         $stream.Dispose()
@@ -124,15 +134,24 @@ Assert-OK 'Go compiler preflight'
 
 New-Item -ItemType Directory -Force $build, $dist, $work, $spec, $releaseRoot | Out-Null
 if (Test-Path -LiteralPath $release) { throw "Release directory already exists; choose a new BuildId to preserve previous artifacts: $release" }
-New-Item -ItemType Directory -Path $release | Out-Null
 $buildLockPath = Join-Path $build 'portable-build.lock'
 try {
     $buildLock = [IO.File]::Open($buildLockPath, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
 } catch {
     throw 'Another portable build is already using the shared worker/build workspace.'
 }
+# Recheck under the exclusive workspace lock. A failed lock acquisition must
+# never leave a release directory that prevents a clean retry with the same ID.
+if (Test-Path -LiteralPath $release) {
+    $buildLock.Dispose()
+    $buildLock = $null
+    throw "Release directory already exists; choose a new BuildId to preserve previous artifacts: $release"
+}
+$releaseCreated = $false
 
 try {
+    New-Item -ItemType Directory -Path $release | Out-Null
+    $releaseCreated = $true
     Write-Host '[1/7] Create isolated Python x64 build environment'
     if (Test-Path -LiteralPath $venv) { Remove-Item -LiteralPath $venv -Recurse -Force }
     if ($PythonCommand -eq 'py') { & py -3 -m venv $venv } else { & $PythonCommand -m venv $venv }
@@ -147,15 +166,15 @@ try {
     Assert-OK 'pip upgrade'
     & $python -m pip install 'PyInstaller==6.22.3' 'PyMuPDF==1.26.7' 'Pillow==12.3.0'
     Assert-OK 'Pinned PDF dependencies'
-    & $python -c "import fitz; from PIL import Image; print('PyMuPDF',fitz.VersionBind,'Pillow',Image.__version__)"
-    Assert-OK 'PDF runtime import preflight'
+    & $python -c "import fitz,PIL,PyInstaller; assert fitz.VersionBind == '1.26.7', fitz.VersionBind; assert PIL.__version__ == '12.3.0', PIL.__version__; assert PyInstaller.__version__ == '6.22.3', PyInstaller.__version__; print('PyMuPDF',fitz.VersionBind,'Pillow',PIL.__version__,'PyInstaller',PyInstaller.__version__)"
+    Assert-OK 'Exact pinned PDF runtime and PyInstaller preflight'
     & $python -c "import fitz,sys; d=fitz.open(); p=d.new_page(width=210*72/25.4,height=297*72/25.4); p.insert_text((36,36),'A4 fixture'); d.save(sys.argv[1]); d.close()" $fixture
     Assert-OK 'Synthetic A4 PDF fixture'
 
     Write-Host '[3/7] Freeze offline PDF pipeline into one worker executable'
     & $python -m PyInstaller --noconfirm --clean --onefile --console --noupx --name 'cdrp_pdf_worker' --distpath $dist --workpath $work --specpath $spec --hidden-import fitz --hidden-import PIL.Image --collect-all pymupdf --collect-all PIL $script
     Assert-OK 'PyInstaller worker build'
-    Check-PE $worker 131072
+    Check-PE $worker 131072 3
 
     Write-Host '[4/7] Smoke-test worker on a real PDF fixture'
     $workerStdout = Join-Path $build 'worker-smoke.stdout.json'
@@ -175,7 +194,7 @@ try {
     Write-Host '[5/7] Temporarily embed worker; test and build the exact Go host'
     $workerInstalled = $true
     [IO.File]::Copy($worker, $workerTarget, $true)
-    Check-PE $workerTarget 131072
+    Check-PE $workerTarget 131072 3
     Push-Location $src
     try {
         $gofmtCommand = Get-Command gofmt -ErrorAction Stop
@@ -213,7 +232,7 @@ try {
         if ($null -eq $oldCGO) { Remove-Item Env:CGO_ENABLED -ErrorAction SilentlyContinue } else { $env:CGO_ENABLED = $oldCGO }
         Pop-Location
     }
-    Check-PE $hostExe 1048576
+    Check-PE $hostExe 1048576 2
 
     Write-Host '[6/7] Verify embedded worker and host hashes'
     $workerHash = Get-SHA256 $workerTarget
@@ -246,7 +265,10 @@ try {
         field_evidence_collector_sha256 = (Get-SHA256 $evidenceCollector)
         l5_host_acceptance_sha256 = (Get-SHA256 $l5HostAcceptance)
         worker_pe_machine = 'AMD64 / PE32+'
+        worker_subsystem = 'WINDOWS_CUI'
         host_pe_machine = 'AMD64 / PE32+'
+        host_subsystem = 'WINDOWS_GUI'
+        build_script_sha256 = (Get-SHA256 $PSCommandPath)
         distribution_gate = 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW'
         licensing = 'PyMuPDF AGPLv3 or commercial; distribution requires license compliance review.'
     }
@@ -254,8 +276,14 @@ try {
     Write-Host "SUCCESS: $hostExe" -ForegroundColor Green
     Write-Host 'The EXE embeds a verified worker; AutoCAD real-plot acceptance remains separate.'
 } catch {
-    if (Test-Path -LiteralPath $hostExe -PathType Leaf) { Remove-Item -LiteralPath $hostExe -Force }
-    if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force }
+    if ($releaseCreated) {
+        if (Test-Path -LiteralPath $hostExe -PathType Leaf) { Remove-Item -LiteralPath $hostExe -Force }
+        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) { Remove-Item -LiteralPath $manifestPath -Force }
+        if ((Test-Path -LiteralPath $release -PathType Container) -and
+            @(Get-ChildItem -LiteralPath $release -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $release -Force
+        }
+    }
     throw
 } finally {
     try {
