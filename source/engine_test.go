@@ -886,9 +886,9 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 }
 
 func TestM03ProxyMetadataIsPreservedByScanParser(t *testing.T) {
-	raw := "BEGIN\\tCDRP\\tSCAN\\n" +
-		"UNSUPPORTED\\tMODEL\\tA1\\tACAD_PROXY_ENTITY\\tAcDbEntity,AcDbProxyEntity\\tTCH_Architectural\\t128\\tTIANZHENG_PROXY_READ_ONLY\\n" +
-		"RESULT\\tSCANNED\\n"
+	raw := "BEGIN\tCDRP\tSCAN\n" +
+		"UNSUPPORTED\tMODEL\tA1\tACAD_PROXY_ENTITY\tAcDbEntity,AcDbProxyEntity\tTCH_Architectural\t128\tTIANZHENG_PROXY_READ_ONLY\n" +
+		"RESULT\tSCANNED\n"
 	scan, err := parseScan("fixture.dwg", raw, "fixture-sha256")
 	if err != nil {
 		t.Fatal(err)
