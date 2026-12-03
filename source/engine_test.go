@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -348,6 +349,9 @@ func TestHTTPFilesAddAndDeleteDoesNotDeleteDisk(t *testing.T) {
 
 func fakeConsole(t *testing.T, folder string) string {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the POSIX Python shebang fixture requires Linux; Windows exercises native GBK and ACP rejection separately")
+	}
 	if _, e := exec.LookPath("python3"); e != nil {
 		t.Skip("Python mock unavailable")
 	}
@@ -376,6 +380,7 @@ else:
 	}
 	return path
 }
+
 func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	root := t.TempDir()
 	console := fakeConsole(t, root)
@@ -862,23 +867,22 @@ func TestModelFramesUseOuterBorderForEachXrefInsertion(t *testing.T) {
 	}
 }
 
-
 func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 	core, err := assets.ReadFile("core.lsp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := string(core)
+	source := strings.ReplaceAll(string(core), "\r\n", "\n")
 	start := strings.Index(source, "(defun c:CDRP_SCAN")
 	if start < 0 {
 		t.Fatal("interactive CDRP_SCAN command is missing")
 	}
-	end := strings.Index(source[start:], "\n\n(princ")
+	end := strings.Index(source[start:], "\n(princ")
 	if end < 0 {
 		t.Fatal("interactive CDRP_SCAN command boundary is missing")
 	}
 	body := source[start : start+end]
-	guard := strings.Index(body, `(getvar "DBMOD")`)
+	guard := strings.Index(body, `(if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))`)
 	report := strings.Index(body, "(setq report")
 	scan := strings.Index(body, `(cdrp:run "SCAN"`)
 	if guard < 0 || report < 0 || scan < 0 || guard > report || guard > scan {
@@ -886,11 +890,10 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 	}
 }
 
-
 func TestM03ProxyMetadataIsPreservedByScanParser(t *testing.T) {
-	raw := "BEGIN\\tCDRP\\tSCAN\\n" +
-		"UNSUPPORTED\\tMODEL\\tA1\\tACAD_PROXY_ENTITY\\tAcDbEntity,AcDbProxyEntity\\tTCH_Architectural\\t128\\tTIANZHENG_PROXY_READ_ONLY\\n" +
-		"RESULT\\tSCANNED\\n"
+	raw := "BEGIN\tCDRP\tSCAN\n" +
+		"UNSUPPORTED\tMODEL\tA1\tACAD_PROXY_ENTITY\tAcDbEntity,AcDbProxyEntity\tTCH_Architectural\t128\tTIANZHENG_PROXY_READ_ONLY\n" +
+		"RESULT\tSCANNED\n"
 	scan, err := parseScan("fixture.dwg", raw, "fixture-sha256")
 	if err != nil {
 		t.Fatal(err)

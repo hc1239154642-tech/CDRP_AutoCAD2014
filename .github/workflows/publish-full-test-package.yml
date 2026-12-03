@@ -1,0 +1,132 @@
+name: CDRP Full Windows Test Package Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cdrp-full-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Build and publish versioned FULL test package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact version tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate semantic version tag
+        id: version
+        shell: powershell
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?)$') {
+            throw "Expected a semantic version tag such as v0.1.6; received: $tag"
+          }
+          $version = $Matches[1]
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "build_id=release-$version-${{ github.run_id }}-${{ github.run_attempt }}" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: source/go.mod
+          cache: true
+          cache-dependency-path: source/go.mod
+
+      - name: Set up Python x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Parse PowerShell build and evidence scripts
+        shell: powershell
+        run: |
+          $scripts = @(
+            'tools/build_windows_portable.ps1',
+            'tools/package_r3_field_test.ps1',
+            'tools/collect_r3_field_evidence.ps1',
+            'tools/run_l5_host_acceptance.ps1'
+          )
+          foreach ($scriptPath in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath), [ref]$tokens, [ref]$parseErrors) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | Format-List | Out-String | Write-Error
+              throw "PowerShell syntax errors in $scriptPath"
+            }
+          }
+
+      - name: Build, self-test and assemble FULL ZIP
+        id: package
+        shell: powershell
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $buildId = "${{ steps.version.outputs.build_id }}"
+          ./tools/build_windows_portable.ps1 -PythonCommand python -BuildId $buildId
+          if ($LASTEXITCODE -ne 0) { throw "Portable build failed: $LASTEXITCODE" }
+
+          ./tools/package_r3_field_test.ps1 -BuildId $buildId -Version $version -SkipBuild
+          if ($LASTEXITCODE -ne 0) { throw "FULL package assembly failed: $LASTEXITCODE" }
+
+          $release = "release/R3_$buildId"
+          $zipName = "CDRP_AutoCAD2014_v$version_FULL.zip"
+          $zipPath = Join-Path $release $zipName
+          $shaPath = "$zipPath.sha256"
+          $exe = Join-Path $release 'CDRP_AutoCAD2014_R3_PORTABLE_x64.exe'
+          $manifestPath = Join-Path $release 'PORTABLE_BUILD_MANIFEST.json'
+          foreach ($path in @($zipPath, $shaPath, $exe, $manifestPath)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing release asset: $path" }
+          }
+
+          $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+          $head = (git rev-parse HEAD).Trim().ToLowerInvariant()
+          if ($manifest.source_commit_sha -ne $head) { throw 'Manifest source commit does not match tagged source.' }
+          if ($manifest.distribution_gate -ne 'INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW') { throw 'Unexpected distribution gate.' }
+          if ($manifest.autocad_2014_real_plot -ne 'NOT RUN' -or $manifest.pdf_visual_acceptance -ne 'NOT APPROVED') {
+            throw 'Refusing to publish a package with inaccurate AutoCAD/PDF acceptance claims.'
+          }
+
+          $hashLine = (Get-Content -LiteralPath $shaPath -Raw).Trim()
+          $actualHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if (-not $hashLine.StartsWith($actualHash)) { throw 'FULL ZIP SHA-256 sidecar mismatch.' }
+
+          "release_dir=$release" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish private-repository prerelease assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: CDRP AutoCAD 2014 ${{ github.ref_name }} — FULL Test Package
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          body: |
+            Internal Windows x64 AutoCAD 2014 field-test candidate.
+
+            Assets:
+            - `CDRP_AutoCAD2014_${{ github.ref_name }}_FULL.zip`: complete portable test package.
+            - ZIP SHA-256 sidecar.
+            - Standalone EXE and build manifest.
+
+            Acceptance boundary:
+            - AutoCAD 2014 real plotting: NOT RUN.
+            - PDF visual acceptance: NOT APPROVED.
+            - Distribution gate: INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW.
+            - Keep this prerelease within the private repository until licensing review and real CAD field acceptance are closed.
+          files: |
+            ${{ steps.package.outputs.release_dir }}/${{ steps.package.outputs.zip_name }}
+            ${{ steps.package.outputs.release_dir }}/${{ steps.package.outputs.zip_name }}.sha256
+            ${{ steps.package.outputs.release_dir }}/CDRP_AutoCAD2014_R3_PORTABLE_x64.exe
+            ${{ steps.package.outputs.release_dir }}/PORTABLE_BUILD_MANIFEST.json

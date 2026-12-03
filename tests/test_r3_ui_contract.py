@@ -2,13 +2,14 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_UI = ROOT / "source" / "UI_index.html"
-EMBEDDED_UI = ROOT / "source" / "ui" / "index.html"
+SOURCE_UI = ROOT / "source" / "ui" / "index.html"
+MAIN_GO = ROOT / "source" / "main.go"
 
 
 class R3UIContractTests(unittest.TestCase):
-    def test_source_and_embedded_ui_are_identical(self):
-        self.assertEqual(SOURCE_UI.read_bytes(), EMBEDDED_UI.read_bytes())
+    def test_canonical_ui_is_present_and_embedded_by_go(self):
+        self.assertTrue(SOURCE_UI.is_file())
+        self.assertIn("ui/index.html", MAIN_GO.read_text(encoding="utf-8"))
 
     def test_l5_m04_m06_controls_and_routes_exist(self):
         text = SOURCE_UI.read_text(encoding="utf-8")

@@ -18,17 +18,25 @@ func makeM06A2PlusHalfPDF(t *testing.T, path string) {
 		"import fitz,sys; d=fitz.open(); p=d.new_page(width=891*72/25.4,height=420*72/25.4); p.insert_text((36,36),'A2+0.5'); d.save(sys.argv[1]); d.close()",
 		path,
 	)
-	if !ok { t.Skip("Python runtime unavailable") }
-	if err := cmd.Run(); err != nil { t.Skip("PyMuPDF unavailable") }
+	if !ok {
+		t.Skip("Python runtime unavailable")
+	}
+	if err := cmd.Run(); err != nil {
+		t.Skip("PyMuPDF unavailable")
+	}
 }
 
 func m06CrossFixture(t *testing.T) (M06FusionManifest, string, string) {
 	t.Helper()
 	root := t.TempDir()
 	dwg := filepath.Join(root, "A2plus05.dwg")
-	if err := os.WriteFile(dwg, []byte("DWG fixture bytes"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(dwg, []byte("DWG fixture bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	hash, err := shaFile(dwg)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	audit := L5MeasureAudit{
 		Protocol: "CDRP_L5_MEASURE_V1", Mode: "READ_ONLY_MEASURE",
 		Source: dwg, SourceSHA256: hash, Insunits: 4,
@@ -52,13 +60,17 @@ func m06CrossFixture(t *testing.T) (M06FusionManifest, string, string) {
 func TestM06CrossAuditChecksA2PlusHalfButNeverApprovesOrPrints(t *testing.T) {
 	manifest, root, _ := m06CrossFixture(t)
 	pdfDir := filepath.Join(root, "pdf")
-	if err := os.Mkdir(pdfDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(pdfDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	pdfPath := filepath.Join(pdfDir, manifest.Sheets[0].FilenameStem+".pdf")
 	makeM06A2PlusHalfPDF(t, pdfPath)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	report, err := m06CrossAudit(ctx, manifest, pdfDir)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.StructuralPass != 1 || report.MissingOrInvalid != 0 || report.Approved != 0 || report.PrintCalls != 0 {
 		t.Fatalf("unexpected cross-audit counts: %+v", report)
 	}
@@ -83,11 +95,15 @@ func TestM06CrossAuditChecksA2PlusHalfButNeverApprovesOrPrints(t *testing.T) {
 func TestM06CrossAuditMissingPDFAndForgedManifestBlocked(t *testing.T) {
 	manifest, root, _ := m06CrossFixture(t)
 	pdfDir := filepath.Join(root, "pdf")
-	if err := os.Mkdir(pdfDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(pdfDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	report, err := m06CrossAudit(ctx, manifest, pdfDir)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.MissingOrInvalid != 1 || report.StructuralPass != 0 || report.Approved != 0 || report.PrintCalls != 0 {
 		t.Fatalf("missing PDF not blocked: %+v", report)
 	}
@@ -100,11 +116,15 @@ func TestM06CrossAuditMissingPDFAndForgedManifestBlocked(t *testing.T) {
 func TestM06CrossAuditRejectsChangedDWGAndPDFSymlink(t *testing.T) {
 	manifest, root, dwg := m06CrossFixture(t)
 	pdfDir := filepath.Join(root, "pdf")
-	if err := os.Mkdir(pdfDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(pdfDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	pdfPath := filepath.Join(pdfDir, manifest.Sheets[0].FilenameStem+".pdf")
 	makeM06A2PlusHalfPDF(t, pdfPath)
 	linkDir := filepath.Join(root, "symlink")
-	if err := os.Mkdir(linkDir, 0700); err != nil { t.Fatal(err) }
+	if err := os.Mkdir(linkDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(pdfPath, filepath.Join(linkDir, manifest.Sheets[0].FilenameStem+".pdf")); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		report, err := m06CrossAudit(ctx, manifest, linkDir)
@@ -113,14 +133,15 @@ func TestM06CrossAuditRejectsChangedDWGAndPDFSymlink(t *testing.T) {
 			t.Fatalf("PDF symlink was trusted: %v %+v", err, report)
 		}
 	}
-	if err := os.WriteFile(dwg, []byte("DWG changed after measurement"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(dwg, []byte("DWG changed after measurement"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if _, err := m06CrossAudit(ctx, manifest, pdfDir); err == nil {
 		t.Fatal("changed source DWG accepted by cross-audit")
 	}
 }
-
 
 func TestM06CrossAuditHTTPRejectsConcurrentCADMutation(t *testing.T) {
 	app := newAppServer("secret", "")
@@ -138,25 +159,32 @@ func TestM06CrossAuditHTTPRejectsConcurrentCADMutation(t *testing.T) {
 	}
 }
 
-
 func TestM06CrossAuditHTTPRejectsLockedSourceDWG(t *testing.T) {
 	root := t.TempDir()
 	dwg := filepath.Join(root, "source.dwg")
-	if err := os.WriteFile(dwg, []byte("dwg bytes"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(dwg, []byte("dwg bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	hash, err := shaFile(dwg)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	audit := L5MeasureAudit{
 		Protocol: "CDRP_L5_MEASURE_V1", Mode: "READ_ONLY_MEASURE", Source: dwg, SourceSHA256: hash, Insunits: 4,
-		Blocks: []L5MeasuredBlock{{Name: "A2", Base: "0,0,0", OutlineMin: "0,0,0", OutlineMax: "594,420,0", Status: "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED", RectangleCandidates: 1}},
+		Blocks:  []L5MeasuredBlock{{Name: "A2", Base: "0,0,0", OutlineMin: "0,0,0", OutlineMax: "594,420,0", Status: "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED", RectangleCandidates: 1}},
 		Inserts: []L5MeasuredInsert{{Owner: "MODEL", Handle: "A1", Block: "A2", OriginOCS: "0,0,0", ScaleX: 1, ScaleY: 1, ScaleZ: 1, Rotation: 0, Normal: "0,0,1"}},
 	}
 	app := newAppServer("secret", "")
 	app.files[pathKey(dwg)] = dwg
 	app.l5Audits[pathKey(dwg)] = audit
 	body, err := json.Marshal(M06CrossRequest{M06FusionOptions: M06FusionOptions{Sources: []string{dwg}, ScaleDenominator: 1, OutputPDF: true, PC3: "DWG To PDF.pc3", PlotStyle: "monochrome.ctb"}, OutputDir: root})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	lock := filepath.Join(root, "source.dwl")
-	if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	request := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/m06-cross-audit", strings.NewReader(string(body)))
 		req.Header.Set("X-CDRP-Key", "secret")
@@ -167,7 +195,9 @@ func TestM06CrossAuditHTTPRejectsLockedSourceDWG(t *testing.T) {
 	if got := request(); got.Code != http.StatusConflict {
 		t.Fatalf("locked DWG accepted by PDF cross-audit: %d %s", got.Code, got.Body.String())
 	}
-	if err := os.Remove(lock); err != nil { t.Fatal(err) }
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
 	if got := request(); got.Code != http.StatusOK {
 		t.Fatalf("unlocked DWG rejected by PDF cross-audit: %d %s", got.Code, got.Body.String())
 	}

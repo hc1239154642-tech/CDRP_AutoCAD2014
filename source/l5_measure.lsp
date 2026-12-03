@@ -233,7 +233,7 @@
                    (cdrp:l5-log (list "RESULT" "FAILED")) (setq result nil)))
           (close *cdrp:l5-logfile*)
           (setq *cdrp:l5-logfile* nil)
-          result))))
+          result)))))
 (defun cdrp:l5-reject ()
   (cdrp:l5-log (list "ERROR" "INVALID_MODE_OR_HOST" (getvar "ACADVER")))
   (cdrp:l5-log (list "RESULT" "FAILED")) nil)

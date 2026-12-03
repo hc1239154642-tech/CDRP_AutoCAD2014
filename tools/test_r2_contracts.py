@@ -50,8 +50,7 @@ class R2ContractGateTests(unittest.TestCase):
         (source / "main.go").write_text("""
  //go:embed m06_advanced_2018.lsp m06_frame_template.dxf m06_plot.cs xref_report.cs
  """, encoding="utf-8")
-        (source / "UI_index.html").write_text("<html>same</html>", encoding="utf-8")
-        (source / "ui" / "index.html").write_text("<html>same</html>", encoding="utf-8")
+        (source / "ui" / "index.html").write_text("<html>canonical</html>", encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -68,14 +67,19 @@ class R2ContractGateTests(unittest.TestCase):
         self.assertTrue(any("ScanToken" in error for error in errors))
         self.assertTrue(any("/api/m06-plot" in error for error in errors))
 
-    def test_detects_lost_m03_marker_asset_and_ui_divergence(self):
+    def test_detects_lost_m03_marker_asset_and_canonical_ui(self):
         (self.root / "source" / "core.lsp").write_text('(getvar "DBMOD")', encoding="utf-8")
         (self.root / "source" / "main.go").write_text("//go:embed m06_plot.cs", encoding="utf-8")
-        (self.root / "source" / "ui" / "index.html").write_text("old UI", encoding="utf-8")
+
+        # Run marker checks while all required files still exist. The checker
+        # intentionally returns early when a required file is missing.
         errors = check(self.root)
         self.assertTrue(any("cdrp:subclasses" in error for error in errors))
         self.assertTrue(any("m06_advanced_2018.lsp" in error for error in errors))
-        self.assertTrue(any("not byte-identical" in error for error in errors))
+
+        (self.root / "source" / "ui" / "index.html").unlink()
+        errors = check(self.root)
+        self.assertTrue(any("source/ui/index.html" in error for error in errors))
 
 
 if __name__ == "__main__":

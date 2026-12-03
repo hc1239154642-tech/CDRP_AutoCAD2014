@@ -1,4 +1,4 @@
-; CAD Drawing Repair Pro / AutoCAD 2014 / TEST 0.1.5
+; CAD Drawing Repair Pro / AutoCAD 2014 / R3 FIELD TEST
 ; Core-console compatible: NO ActiveX, no vla-, no vlax- calls.
 ; Supported write: local SHX STYLE main/big, simple TEXT/MTEXT/ATTRIB/ATTDEF.
 ; XREF direct Saved Path supports guarded -XREF Path (interactive testing needed).
@@ -392,7 +392,7 @@
 (defun c:CDRP_SCAN (/ report)
   ; A scan report is later bound to the saved DWG path/hash by the controller.
   ; Never scan an unsaved in-memory document and label it as the on-disk file.
-  (if (/= (getvar "DBMOD") 0)
+  (if (or (= (getvar "DWGTITLED") 0) (/= (getvar "DBMOD") 0))
     (princ "\nCDRP STOP: drawing has unsaved changes. Save DWG first, then run CDRP_SCAN again.")
     (progn
       (setq report (strcat (getvar "DWGPREFIX") (getvar "DWGNAME") ".cdrp.tsv"))
@@ -400,5 +400,5 @@
       (princ "\nCDRP: import this scan report only for the saved DWG.")))
   (princ))
 
-(princ "\nCDRP AutoCAD 2014 TEST 0.1.5 loaded. Command: CDRP_SCAN")
+(princ "\nCDRP AutoCAD 2014 R3 FIELD TEST loaded. Command: CDRP_SCAN")
 (princ)

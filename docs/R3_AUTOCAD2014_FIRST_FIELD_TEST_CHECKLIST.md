@@ -2,7 +2,7 @@
 
 **用途：** 第一轮 Windows x64 安装包交付后，由真实 AutoCAD 2014 实例执行。  
 **当前状态：** 测试清单已准备；实机执行 NOT RUN。不得把源码测试、CI 结果或 PDF 结构检查写成 AutoCAD 验收通过。  
-**基线：** R3 `dev/r3-source-reconciliation`；实际安装包必须另附 SHA-256 和构建清单。
+**基线：** R3 `r3/convergence-batch-03`；实际安装包必须另附 SHA-256 和构建清单。
 
 ## 0. 测试前保护
 

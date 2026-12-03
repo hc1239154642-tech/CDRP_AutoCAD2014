@@ -13,7 +13,7 @@ def check(root: Path) -> list[str]:
         "m06_cross_audit.go", "m06_cross_http.go", "m06_pdf_post.go",
         "m06_pdf_pipeline.py", "m06_pdf_embedded.go", "embedded_pdf_worker.exe",
         "m06_pdf_post_test.go", "m06_cross_audit_test.go",
-        "UI_index.html", "ui/index.html",
+        "ui/index.html",
     ]
     missing = [name for name in required if not (source / name).is_file()]
     if missing:
@@ -23,7 +23,7 @@ def check(root: Path) -> list[str]:
     main, server, engine = read("main.go"), read("server.go"), read("engine.go")
     l5go, l5lsp, l5http = read("l5_measure.go"), read("l5_measure.lsp"), read("l5_measure_http.go")
     geometry, m04, m04http = read("l5_geometry.go"), read("m04_alignment.go"), read("m04_alignment_http.go")
-    m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("UI_index.html")
+    m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("ui/index.html")
     cross, crosshttp = read("m06_cross_audit.go"), read("m06_cross_http.go")
     pdfpost, pdfscript, worker = read("m06_pdf_post.go"), read("m06_pdf_pipeline.py"), read("m06_pdf_embedded.go")
     errors: list[str] = []
@@ -37,7 +37,7 @@ def check(root: Path) -> list[str]:
         if marker not in engine:
             errors.append(f"engine.go missing read-only MEASURE contract: {marker}")
     for marker in ("func makeL5StagingCopy", "os.CreateTemp", "shaFile(src)", "copied != before",
-                   "snapshotBefore", "snapshotAfter", "snapshotErr", "func checkNoDWGLock", '".dwl2'"):
+                   "snapshotBefore", "snapshotAfter", "snapshotErr", "func checkNoDWGLock", '.dwl2'):
         if marker not in l5go:
             errors.append(f"l5_measure.go missing snapshot integrity contract: {marker}")
     dbmod, report_open = l5lsp.find('(getvar "DBMOD")'), l5lsp.find("(open logfile")
@@ -88,15 +88,21 @@ def check(root: Path) -> list[str]:
     if handler_signature not in pdfpost:
         errors.append("M06 PDF process handler is missing")
     pdf_handler = pdfpost.split(handler_signature, 1)[-1]
-    for marker in ("m06ValidatePDFRequest(req)", "a.mu.Lock()", "a.busy = true",
-                   "a.mu.Unlock()", "defer func()"):
-        if marker not in pdf_handler:
-            errors.append(f"M06 PDF process handler missing shared-gate contract: {marker}")
+    acquisition, _, release = pdfpost.partition("func (a *AppServer) releaseSharedTask()")
+    acquisition = acquisition.partition("func (a *AppServer) tryAcquireSharedTask()")[2]
+    release = release.partition(handler_signature)[0]
+    for helper, markers in (
+        (acquisition, ("a.mu.Lock()", "defer a.mu.Unlock()", "if a.busy", "a.busy = true")),
+        (release, ("a.mu.Lock()", "a.busy = false", "a.mu.Unlock()")),
+    ):
+        positions = [helper.find(marker) for marker in markers]
+        if -1 in positions or positions != sorted(positions):
+            errors.append(f"M06 PDF shared task helper missing ordered contract: {markers}")
     validation_pos = pdf_handler.find("m06ValidatePDFRequest(req)")
-    lock_pos = pdf_handler.find("a.mu.Lock()")
-    busy_pos = pdf_handler.find("a.busy = true")
-    defer_pos = pdf_handler.find("defer func()")
-    if not (0 <= validation_pos < lock_pos < busy_pos < defer_pos):
+    acquire_pos = pdf_handler.find("if !a.tryAcquireSharedTask()")
+    release_pos = pdf_handler.find("defer a.releaseSharedTask()")
+    run_pos = pdf_handler.find("m06RunPDFTool(ctx, req)")
+    if not (0 <= validation_pos < acquire_pos < release_pos < run_pos):
         errors.append("M06 PDF request validation / gate reservation order is unsafe")
     for marker in ('"A2+0.5": (420, 891)', "os.link", "cad_window_verified", "print_quality_accepted"):
         if marker not in pdfscript:
@@ -109,9 +115,6 @@ def check(root: Path) -> list[str]:
         # Explicit placeholder is permitted only because the source build remains non-portable.
         if "DEVELOPER_EXTERNAL_PYTHON" not in worker:
             errors.append("placeholder PDF worker lacks explicit developer-only fallback status")
-    if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
-        errors.append("UI_index.html and ui/index.html are not byte-identical")
-
     host_script_path = root / "tools" / "run_l5_host_acceptance.ps1"
     if not host_script_path.is_file():
         errors.append("missing tools/run_l5_host_acceptance.ps1")
@@ -130,7 +133,7 @@ def check(root: Path) -> list[str]:
         build_script = build_script_path.read_text(encoding="utf-8")
         for marker in ("PyInstaller==6.22.3", "PyMuPDF==1.26.7", "Pillow==12.3.0",
                        "CDRP_PDF_BUNDLED_ONLY", "Check-PE $worker 131072",
-                       "go test -count=1 -timeout=180s ./...", "Get-SHA256 $hostExe",
+                       "$GoExecutable test -count=1 -timeout=180s ./...", "Get-SHA256 $hostExe",
                        "[IO.File]::WriteAllBytes($workerTarget, $originalWorker)"):
             if marker not in build_script:
                 errors.append(f"portable build gate missing: {marker}")

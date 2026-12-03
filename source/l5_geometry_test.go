@@ -32,7 +32,6 @@ func TestL5GeometryRejectsNonXYAndMapsRotatedCorners(t *testing.T) {
 	}
 }
 
-
 func TestL5PaperUsesLongAndShortEdgeToleranceIndependently(t *testing.T) {
 	// A2+0.5 short edge differs by 1.01%, within 1.25%; long edge is exact.
 	name, orientation := l5Paper(891, 420*(1-0.0101), 1, 1)

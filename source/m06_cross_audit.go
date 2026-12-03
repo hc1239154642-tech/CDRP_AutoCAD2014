@@ -21,26 +21,26 @@ type M06CrossRequest struct {
 	OutputDir string `json:"output_dir"`
 }
 type M06CrossReceipt struct {
-	Source              string  `json:"source"`
-	SourceSHA256        string  `json:"source_sha256"`
-	FrameHandle         string  `json:"frame_handle"`
-	CandidateNo         int     `json:"candidate_no"`
-	FilenameStem        string  `json:"filename_stem"`
-	ExpectedPaper       string  `json:"expected_paper"`
-	ExpectedOrientation string  `json:"expected_orientation"`
-	ExpectedWindow      *L5Rect `json:"expected_window,omitempty"`
-	PDFFile             string  `json:"pdf_file"`
-	PDFSHA256           string  `json:"pdf_sha256,omitempty"`
-	PDFBytes            int64   `json:"pdf_bytes,omitempty"`
-	PDFPages            int     `json:"pdf_pages"`
-	StructureChecked    bool    `json:"structure_checked"`
-	SourceHashMatches   bool    `json:"source_hash_matches"`
-	PaperMatches        bool    `json:"paper_matches"`
-	Status              string  `json:"status"`
+	Source              string   `json:"source"`
+	SourceSHA256        string   `json:"source_sha256"`
+	FrameHandle         string   `json:"frame_handle"`
+	CandidateNo         int      `json:"candidate_no"`
+	FilenameStem        string   `json:"filename_stem"`
+	ExpectedPaper       string   `json:"expected_paper"`
+	ExpectedOrientation string   `json:"expected_orientation"`
+	ExpectedWindow      *L5Rect  `json:"expected_window,omitempty"`
+	PDFFile             string   `json:"pdf_file"`
+	PDFSHA256           string   `json:"pdf_sha256,omitempty"`
+	PDFBytes            int64    `json:"pdf_bytes,omitempty"`
+	PDFPages            int      `json:"pdf_pages"`
+	StructureChecked    bool     `json:"structure_checked"`
+	SourceHashMatches   bool     `json:"source_hash_matches"`
+	PaperMatches        bool     `json:"paper_matches"`
+	Status              string   `json:"status"`
 	Blockers            []string `json:"blockers"`
-	HumanVisualApproved bool    `json:"human_visual_approved"`
-	CadWindowVerified   bool    `json:"cad_window_verified"`
-	XrefFoundAtVerified bool    `json:"xref_found_at_verified"`
+	HumanVisualApproved bool     `json:"human_visual_approved"`
+	CadWindowVerified   bool     `json:"cad_window_verified"`
+	XrefFoundAtVerified bool     `json:"xref_found_at_verified"`
 }
 type M06CrossReport struct {
 	Protocol         string            `json:"protocol"`
@@ -132,7 +132,7 @@ func m06CrossAudit(ctx context.Context, manifest M06FusionManifest, outputDir st
 			CandidateNo: sheet.CandidateNo, FilenameStem: sheet.FilenameStem,
 			ExpectedPaper: sheet.Paper, ExpectedOrientation: sheet.Orientation,
 			ExpectedWindow: sheet.WorldBounds, Status: "BLOCKED",
-			Blockers: append([]string{}, sheet.Blockers...),
+			Blockers:            append([]string{}, sheet.Blockers...),
 			HumanVisualApproved: false, CadWindowVerified: false, XrefFoundAtVerified: false,
 		}
 		receipt.Blockers = m06AppendOnce(receipt.Blockers, "CAD_PDF_PROVENANCE_UNVERIFIED")

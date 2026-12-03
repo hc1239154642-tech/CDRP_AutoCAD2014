@@ -1,44 +1,71 @@
-# CAD Drawing Repair Pro · AutoCAD 2014 批量图框替换
+# CAD Drawing Repair Pro（CDRP）· AutoCAD 2014
 
-**v0.1.5 M04 / TEST** · **Windows AutoCAD 2014 实机验收待完成**
+**R3 集成候选｜Windows x64 首轮实机测试候选**
 
-选定一批 DWG 后，CDRP 会读取每张图的外部参照。你可以按图纸筛选并勾选图框，选取新的图框 DWG，预览修改，再生成修复副本。旧图框路径由扫描读取。
+CDRP 是面向 AutoCAD 2014 的批量图纸检查、图框与打印流程辅助工具。当前 R3 集成包含 L5 只读宿主测量、M04 图框几何对齐预览、M06 批量任务与 PDF 流程检查。所有未完成实机验证的功能均按候选状态处理。
 
-## 下载 Windows 测试版
+## 使用边界
 
-| 内容 | 下载入口 |
-| --- | --- |
-| 完整测试包，含 x64、x86 EXE、源码和校验清单 | [下载 v0.1.5 M04 TEST ZIP](releases/CDRP_AutoCAD2014_v0.1.5_M04_TEST.zip) |
-| 发布说明及验收状态 | [GitHub Release](https://github.com/hc1239154642-tech/CDRP_AutoCAD2014/releases/tag/v0.1.5-m04-test) |
+- 首轮测试只使用复制出来的 DWG 和独立输出目录，禁止拿唯一生产图纸试错。
+- 当前 M04 写入及 M06 正式打印权限保持关闭。
+- PDF 结构检查不等于视觉验收，也不等于 AutoCAD 实际出图验收。
+- PyMuPDF 1.26.7 涉及 AGPLv3 或商业许可；许可审查关闭前，构建物仅限内部测试，不得公开分发。
+- 当前仓库不提供真实 DWG、PC3、CTB/STB 或字体验收样本；测试者必须使用已授权的本机副本。
 
-这是私有仓库，下载时请登录有访问权限的 GitHub 账号。解压后进入 `bin/`，按系统架构启动对应 EXE。测试所需的 AutoCAD 2014 和 .NET 环境见 [完整使用说明](README_先读.md)。
+## Windows x64 本机测试包构建
 
-## 快速开始
+### 环境
 
-1. 启动 EXE，指定 AutoCAD 2014 的 `accoreconsole.exe`。导入测试 DWG 或项目文件夹，需要时勾选「包含子文件夹」。
-2. 进入「M04 普通图框替换」，启用 M04，再点击「只读扫描并生成预览」。参照表显示名称、Saved Path、路径类型、加载状态和 Found At。
-3. 按图纸或路径筛选，勾选要替换的直接参照，选择新图框 B，然后点击「生成替换预览」。
-4. 核对逐图变更后，点击「确认并生成修复副本」。在原图目录查看带 `_CDRP_FIXED` 的副本，在结果栏查看重开验证和实际加载路径。
+- Windows x64
+- Git
+- Go 1.23.2 或更高兼容版本（以 `source/go.mod` 为准）
+- Python x64 3.10+，建议 3.12
+- 可访问 PyPI 的网络，用于安装锁定版本的 PyInstaller、PyMuPDF、Pillow
 
-## 副本与验证
+### 构建
 
-| 结果 | 含义 |
-| --- | --- |
-| `XREF_LOAD_VERIFIED` | 保存后重开同目录的验证副本，确认 Saved Path 和实际加载路径都指向新图框，并回读插入变换、裁剪、参照类型和其他直接外参。 |
-| `NEEDS_REVIEW` | 写入或回读遇到问题。结果栏列出副本位置和原因，详细记录见软件的本机日志目录。 |
+在干净工作树的 PowerShell 5.1 中执行：
 
-程序修改现有直接参照的路径，保留原插入实例和源 DWG。嵌套或已卸载外参可查看。修复副本和临时扫描副本使用原图目录，该目录须允许创建文件。M04 的「输出目录」用于 CSV 报告，留空时使用本机日志目录。
+```powershell
+git switch r3/convergence-batch-03
+git pull --ff-only
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\package_r3_field_test.ps1 -BuildId local-20261203
+```
 
-## 仓库导航
+脚本会先构建并独立验证 PDF Worker，再执行 Go、Python 和源码合同测试，检查 Windows PE32+ / AMD64 文件头、恢复原始 Worker 并核验 SHA-256，最后组装 ZIP 与校验文件。
 
-| 要找的内容 | 位置 |
-| --- | --- |
-| 安装、操作与实机检查 | [完整使用说明](README_先读.md) |
-| M04 计划、写入和验证 | [Go 控制器](source/engine.go) · [AutoLISP](source/core.lsp) · [外参路径读取器](source/xref_report.cs) |
-| 界面与本地接口 | [界面](source/ui/index.html) · [服务端](source/server.go) |
-| Go 回归、构建及静态检查 | [测试记录](tests/) · [Windows 构建脚本](source/BUILD_WINDOWS.bat) |
-| 本轮交付范围 | [修复记录与验收状态](docs/修复记录与验收状态.md) |
+输出目录：`release/R3_local-20261203/`
 
-## 测试状态
+预期文件：
+- `CDRP_AutoCAD2014_R3_PORTABLE_x64.exe`
+- `PORTABLE_BUILD_MANIFEST.json`
+- `CDRP_AutoCAD2014_R3_FIRST_FIELD_TEST_local-20261203.zip`
+- ZIP 对应的 `.sha256`
 
-Go 回归和静态检查已通过，Windows x64、x86 EXE 已交叉构建。模拟测试覆盖了正确加载、错载、报告缺失和裁剪变化。请先使用测试图纸，在 Windows AutoCAD 2014 中核对重开的图框、插入点、比例、旋转和裁剪显示。本轮范围为普通图框替换，项目文件夹整体复制迁移未纳入。
+构建失败时不得使用旧版 M04/M06 测试包替代 R3 包。
+
+## GitHub 版本测试包
+
+通过 `vMAJOR.MINOR.PATCH` 版本标签触发 Windows x64 构建后，GitHub Releases 将提供 `CDRP_AutoCAD2014_v<版本号>_FULL.zip`、SHA-256、EXE 和构建 Manifest。该包是内部实机测试候选，不等于正式发布版；必须先完成 Windows 构建、许可门禁及 AutoCAD 2014 实机验收。
+
+## 实机验收
+
+按 [R3 首轮 AutoCAD 2014 实机验收清单](docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md) 执行。测试包内容与限制见 [测试包说明](docs/R3_FIRST_FIELD_TEST_PACKAGE_README.md)。
+
+实机验收必须核对：
+1. EXE、Worker、Manifest 和 ZIP 的 SHA-256 与字节数。
+2. AutoCAD 2014 / Core Console 进程身份、版本、位数及测试图纸路径。
+3. L5 只读测试的超时、DWG 前后哈希及锁文件检查。
+4. M04 图框尺寸、方向、插入变换、裁剪及重开回读。
+5. M06 PDF 页数、纸张、方向、输出完整性及人工视觉核验。
+6. 原始 DWG 字节保持不变；所有失败样本与日志独立归档。
+
+**当前状态：** Windows x64 构建仍受 GitHub Runner 未分配阻断；AutoCAD 2014 GUI、真实 DWG、PC3/CTB 和实际打印尚未完成实机验收。不要将源码静态检查或构建脚本存在误报为实机通过。
+
+## 仓库结构
+
+- `source/`：唯一运行源码、Go 单元测试、AutoLISP/C# 资源、内嵌 UI 和 PDF Worker 占位资源。
+- `tests/`：Python 集成与 UI 合同测试。
+- `tools/`：构建、打包、源码合同检查及只读现场验收脚本。
+- `.github/workflows/`：Linux 源码 CI 与 Windows x64 测试包构建。
+- `docs/`：仅保留首轮实机验收清单和测试包说明。

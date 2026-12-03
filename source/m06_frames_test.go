@@ -84,7 +84,6 @@ func TestClassifyFramePaperRejectsNonFiniteAndDegenerateDimensions(t *testing.T)
 	}
 }
 
-
 func TestRotatedA2Plus05AABBIsNotPromotedToVerifiedFrame(t *testing.T) {
 	// A 891x420 mm rectangle rotated about 30 degrees has an enlarged
 	// world AABB (approximately 981x809 mm). Extents alone cannot recover
