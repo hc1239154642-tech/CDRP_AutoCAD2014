@@ -469,7 +469,23 @@ func cleanupL5Snapshot(snapshot string) {
 	}
 }
 
+func checkNoDWGLock(dwg string) error {
+	stem := strings.TrimSuffix(dwg, filepath.Ext(dwg))
+	for _, ext := range []string{".dwl", ".dwl2"} {
+		lock := stem + ext
+		if _, err := os.Lstat(lock); err == nil {
+			return fmt.Errorf("DWG appears open or has a stale AutoCAD lock file: %s", lock)
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("cannot inspect AutoCAD lock file %s: %w", lock, err)
+		}
+	}
+	return nil
+}
+
 func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAudit, error) {
+	if err := checkNoDWGLock(dwg); err != nil {
+		return L5MeasureAudit{}, err
+	}
 	before, e := shaFile(dwg)
 	if e != nil {
 		return L5MeasureAudit{}, e
@@ -483,6 +499,9 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 	if e != nil || snapshotBefore != before {
 		return L5MeasureAudit{}, errors.New("测量快照与原 DWG 字节不一致")
 	}
+	if err := checkNoDWGLock(dwg); err != nil {
+		return L5MeasureAudit{}, err
+	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("测量快照制作时原图已变化")
 	}
@@ -494,12 +513,18 @@ func measureFile(ctx context.Context, console, dwg, l5core string) (L5MeasureAud
 	if snapshotErr != nil || snapshotAfter != snapshotBefore {
 		return L5MeasureAudit{}, errors.New("AutoCAD /readonly 测量修改了临时 DWG 快照；本次证据已拒绝")
 	}
+	if err := checkNoDWGLock(dwg); err != nil {
+		return L5MeasureAudit{}, err
+	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("CAD 测量期间原图已变化；禁止使用本次结果")
 	}
 	audit, e := parseL5Measure(dwg, raw, before)
 	if e != nil {
 		return L5MeasureAudit{}, e
+	}
+	if err := checkNoDWGLock(dwg); err != nil {
+		return L5MeasureAudit{}, err
 	}
 	if h, err := shaFile(dwg); err != nil || h != before {
 		return L5MeasureAudit{}, errors.New("解析测量证据期间原图已变化；禁止使用本次结果")
