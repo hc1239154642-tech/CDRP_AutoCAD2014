@@ -69,7 +69,7 @@ func matchFramePaper(width, height float64) string {
 	}{
 		{"A0", 1189, 841}, {"A1", 841, 594}, {"A2", 594, 420}, {"A3", 420, 297},
 	} {
-		if math.Abs(short-base.short) > base.short*0.005 {
+		if math.Abs(short-base.short) > base.short*0.0125 {
 			continue
 		}
 		for q := 0; q <= 8; q++ {
