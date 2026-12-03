@@ -939,8 +939,9 @@ async function runM06CrossAudit(){
 async function runM06PDFProcess(){
   const status=$('m06PdfStatus'),root=$('m06PdfResult');
   const inputs=$('m06PdfInputs').value.split(/\r?\n/).map(value=>value.trim()).filter(Boolean);
-  const request={action:$('m06PdfAction').value,folder:$('m06PdfFolder').value.trim(),inputs,
-    output:$('m06PdfOutput').value.trim(),expected_paper:$('m06PdfPaper').value,
+  const action=$('m06PdfAction').value;
+  const request={action,folder:$('m06PdfFolder').value.trim(),inputs,
+    output:(action==='png'||action==='merge')?$('m06PdfOutput').value.trim():'',expected_paper:$('m06PdfPaper').value,
     expected_pages:Number($('m06PdfPages').value||0),dpi:Number($('m06PdfDPI').value||300),
     tile:Number($('m06PdfTile').value||1024),page:Number($('m06PdfPage').value||0)};
   try{
