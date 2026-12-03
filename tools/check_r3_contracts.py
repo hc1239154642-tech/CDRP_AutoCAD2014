@@ -80,9 +80,10 @@ def check(root: Path) -> list[str]:
         if marker not in crosshttp:
             errors.append(f"M06 cross-audit HTTP route missing concurrency/hash guard: {marker}")
     for marker in ("//go:embed m06_pdf_pipeline.py", "m06ValidatePDFRequest",
-                   "CDRP_PDF_BUNDLED_ONLY", "m06HasBundledWorker"):
+                   "CDRP_PDF_BUNDLED_ONLY", "m06HasBundledWorker",
+                   "a.busy = true", "defer func()"):
         if marker not in pdfpost:
-            errors.append(f"M06 PDF runner missing offline/bundled-only contract: {marker}")
+            errors.append(f"M06 PDF runner missing offline/bundled-only/serialization contract: {marker}")
     for marker in ('"A2+0.5": (420, 891)', "os.link", "cad_window_verified", "print_quality_accepted"):
         if marker not in pdfscript:
             errors.append(f"Offline PDF pipeline missing A2+0.5/no-CAD-approval contract: {marker}")
