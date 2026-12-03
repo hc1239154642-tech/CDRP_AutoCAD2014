@@ -25,11 +25,18 @@ class R3ContractTests(unittest.TestCase):
             "m04_alignment_http.go": "pathKey(source) == pathKey(target)\na.busy = true\ndefer func()\nshaFile(source)\nshaFile(target)",
             "m06_fusion.go": 'A2+0.5\n891, 420\n0.005\n0.0125\nm06CSVSafe\nm06SortRows\nM06PrintAllowed: false\nM04WriteAllowed: false',
             "m06_fusion_http.go": "a.busy = true\ndefer func()\nshaFile(audit.Source)\nm06BuildManifest",
+            "m06_cross_audit.go": "func m06CrossAudit\nm06PDFInfo\nCAD_PDF_PROVENANCE_UNVERIFIED\nHumanVisualApproved: false\nCadWindowVerified: false\nXrefFoundAtVerified: false\nPrintCalls: 0\nApproved: 0",
+            "m06_cross_http.go": "a.busy = true\ncontext.WithTimeout\nm06CrossAudit\nshaFile(audit.Source)",
+            "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nm06ValidatePDFRequest\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker",
+            "m06_pdf_pipeline.py": '"A2+0.5": (420, 891)\nos.link\ncad_window_verified\nprint_quality_accepted',
+            "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
+            "m06_pdf_post_test.go": "test",
+            "m06_cross_audit_test.go": "test",
             "UI_index.html": "m04PopulateSourceInserts\nm04PopulateTargetBlocks\nm04GeometryEvidence\npreviewM04Alignment\nbuildM06FusionManifest\ndownloadM06FusionCSV",
         }
         for name, text in files.items():
             (source / name).write_text(text, encoding="utf-8")
-        (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\\n")
+        (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\n")
         (source / "ui" / "index.html").write_text(files["UI_index.html"], encoding="utf-8")
 
     def test_complete_r3_contract_passes(self):
