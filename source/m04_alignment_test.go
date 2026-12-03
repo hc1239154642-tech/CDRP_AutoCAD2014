@@ -223,14 +223,17 @@ func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
 	request.Header.Set("X-CDRP-Key", "secret")
 	response := httptest.NewRecorder()
 	app.route().ServeHTTP(response, request)
-	if response.Code != 200 || !strings.Contains(response.Body.String(), file) {
-		t.Fatalf("fresh audit missing from selector: %d %s", response.Code, response.Body.String())
+	if response.Code != 200 {
+		t.Fatalf("fresh audit request failed: %d %s", response.Code, response.Body.String())
 	}
 	var selector struct {
 		Items []M04MeasuredFile `json:"items"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &selector); err != nil || len(selector.Items) != 1 {
 		t.Fatalf("typed measurement evidence missing: %v %+v", err, selector)
+	}
+	if selector.Items[0].Source != file {
+		t.Fatalf("fresh audit source path mismatch: got %q want %q", selector.Items[0].Source, file)
 	}
 	if len(selector.Items[0].Inserts) != 1 || selector.Items[0].Inserts[0].Handle != "3E4" ||
 		len(selector.Items[0].Blocks) != 1 || selector.Items[0].Blocks[0].Name != "A2 TK" {
@@ -241,8 +244,12 @@ func TestM04MeasuredSelectorHidesStaleAudit(t *testing.T) {
 	}
 	response = httptest.NewRecorder()
 	app.route().ServeHTTP(response, request)
-	if response.Code != 200 || strings.Contains(response.Body.String(), file) {
-		t.Fatalf("stale audit still visible: %d %s", response.Code, response.Body.String())
+	if response.Code != 200 {
+		t.Fatalf("stale audit request failed: %d %s", response.Code, response.Body.String())
+	}
+	selector.Items = nil
+	if err := json.Unmarshal(response.Body.Bytes(), &selector); err != nil || len(selector.Items) != 0 {
+		t.Fatalf("stale audit still visible: %v %+v", err, selector.Items)
 	}
 }
 

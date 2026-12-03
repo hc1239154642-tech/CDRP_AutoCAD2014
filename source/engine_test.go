@@ -376,7 +376,15 @@ else:
 	}
 	return path
 }
+func requireGBKACP936(t *testing.T) {
+	t.Helper()
+	if codePage := activeANSI(); codePage != 936 {
+		t.Skipf("mock CAD success-path requires Windows ANSI code page 936; runner ACP=%d. Fail-closed ACP guard remains active and real AutoCAD host acceptance is separate.", codePage)
+	}
+}
+
 func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
+	requireGBKACP936(t)
 	root := t.TempDir()
 	console := fakeConsole(t, root)
 	source := filepath.Join(root, "source.dwg")
@@ -406,6 +414,7 @@ func TestMockCoreConsoleCopyAndVerify(t *testing.T) {
 	}
 }
 func TestMockBrowserAPIEndToEnd(t *testing.T) {
+	requireGBKACP936(t)
 	root := t.TempDir()
 	console := fakeConsole(t, root)
 	source := filepath.Join(root, "source.dwg")
@@ -586,6 +595,7 @@ func TestM06AdvancedDownloadIsGuarded(t *testing.T) {
 // drawing passed to Core Console even during a nominally read-only scan.
 // The program must scan a disposable snapshot and leave the original pristine.
 func TestReadOnlyScanUsesDisposableSnapshot(t *testing.T) {
+	requireGBKACP936(t)
 	root := t.TempDir()
 	t.Setenv("CDRP_LOG_DIR", filepath.Join(root, "logs"))
 	console := fakeConsole(t, root)
@@ -867,7 +877,7 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := string(core)
+	source := strings.ReplaceAll(string(core), "\r\n", "\n")
 	start := strings.Index(source, "(defun c:CDRP_SCAN")
 	if start < 0 {
 		t.Fatal("interactive CDRP_SCAN command is missing")
