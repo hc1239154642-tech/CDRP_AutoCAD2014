@@ -24,15 +24,15 @@ import (
 var m06PDFPipeline []byte
 
 type M06PDFRequest struct {
-	Action        string   \`json:"action"\`
-	Folder        string   \`json:"folder"\`
-	Inputs        []string \`json:"inputs"\`
-	Output        string   \`json:"output"\`
-	ExpectedPaper string   \`json:"expected_paper"\`
-	ExpectedPages int      \`json:"expected_pages"\`
-	DPI           int      \`json:"dpi"\`
-	Tile          int      \`json:"tile"\`
-	Page          int      \`json:"page"\`
+	Action        string   `json:"action"`
+	Folder        string   `json:"folder"`
+	Inputs        []string `json:"inputs"`
+	Output        string   `json:"output"`
+	ExpectedPaper string   `json:"expected_paper"`
+	ExpectedPages int      `json:"expected_pages"`
+	DPI           int      `json:"dpi"`
+	Tile          int      `json:"tile"`
+	Page          int      `json:"page"`
 }
 
 func m06SafePDFBaseName(s, ext string) bool {
@@ -254,7 +254,7 @@ func (a *AppServer) apiM06PDFTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/x-python; charset=utf-8")
-	w.Header().Set("Content-Disposition", \`attachment; filename="CDRP_M06_OFFLINE_PDF_PIPELINE.py"\`)
+	w.Header().Set("Content-Disposition", `attachment; filename="CDRP_M06_OFFLINE_PDF_PIPELINE.py"`)
 	_, _ = w.Write(m06PDFPipeline)
 }
 func (a *AppServer) apiM06PDFProcess(w http.ResponseWriter, r *http.Request) {
