@@ -14,7 +14,8 @@ class R3ContractTests(unittest.TestCase):
         files = {
             "main.go": "//go:embed l5_measure.lsp\napp.l5core = l5core",
             "server.go": '\n'.join(f'mux.HandleFunc("{route}", handler)' for route in (
-                "/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan")),
+                "/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan",
+                "/api/m06-cross-audit", "/api/m06-pdf-tool", "/api/m06-pdf-process")),
             "engine.go": 'mode == "MEASURE"\nrunFunc = "cdrp:l5-run"\nargs = append(args, "/readonly")',
             "l5_measure.go": "func makeL5StagingCopy() { os.CreateTemp() }\nshaFile(src)\ncopied != before",
             "l5_measure.lsp": '(getvar "DBMOD")\n(open logfile "w")\n(cdrp:l5-g ed 39 0.0)',
@@ -28,6 +29,7 @@ class R3ContractTests(unittest.TestCase):
         }
         for name, text in files.items():
             (source / name).write_text(text, encoding="utf-8")
+        (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\\n")
         (source / "ui" / "index.html").write_text(files["UI_index.html"], encoding="utf-8")
 
     def test_complete_r3_contract_passes(self):
