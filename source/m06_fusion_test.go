@@ -118,3 +118,20 @@ func TestM06FusionRecognizesA2PlusHalfFrame(t *testing.T) {
 		t.Fatal("paper recognition must not enable printing")
 	}
 }
+
+
+func TestM06FusionRotatedWindowUsesWorldPaperOrientationButStaysBlocked(t *testing.T) {
+	source := "C:/cad/rotated-A2.dwg"
+	a := fusionFixture(source)
+	a.Blocks[0].OutlineMin = "0,0,0"
+	a.Blocks[0].OutlineMax = "594,420,0"
+	a.Inserts = a.Inserts[:1]
+	a.Inserts[0].Rotation = math.Pi / 2
+	report := m06BuildManifest([]L5MeasureAudit{a}, []string{source}, fusionOpts(source))
+	if len(report.Sheets) != 1 || report.Sheets[0].Paper != "A2" || report.Sheets[0].Orientation != "PORTRAIT" {
+		t.Fatalf("rotated frame paper orientation must follow transformed world bounds: %+v", report.Sheets)
+	}
+	if !strings.Contains(strings.Join(report.Sheets[0].Blockers, ";"), "ROTATED_WINDOW_NEEDS_HOST_REVIEW") || report.M06PrintAllowed || report.Executable != 0 {
+		t.Fatal("rotated plot window must remain blocked pending AutoCAD host review")
+	}
+}
