@@ -96,3 +96,43 @@ The R2 bundle/source ZIP in Project Library did not expose an authorized raw-byt
 ## 6. Execution truth
 
 This environment exposes one model orchestration and GitHub/file tools; no independent coding agents or multiple writable local worktrees were invoked. The workstreams above were audited as isolated write sets, but this batch is labelled `SERIAL_ORCHESTRATION`, not true parallel execution. No source module is claimed integrated by this ledger.
+
+
+## 7. Batch 02 implementation and verification addendum
+
+### Committed audit tooling
+- `tools/reconcile_sources.py` — commit `fa7953f2431b126d524feec455493ae17f919fb9`, blob `37354865ba2889928f40ba2b2c7b5faa6efc78d8`.
+- `tools/test_reconcile_sources.py` — commit `6e19193e800b4bbb955b288d140967850928106f`, blob `d54e8a9b5736788483d9567f903bd8c3326a7a16`.
+- `docs/source-manifest-r3-20261203.json` — blob `8e434b75a21d62b76ea4694ab9c3107b38a92bb9`.
+- CI workflow now runs `python -m unittest discover -s tools -p 'test_*.py' -v`.
+- `docs/R3_BATCH_01_SOURCE_AUDIT.md` was corrected: the six FIX5 PDF Python tests freshly pass; ReportLab absence was not a blocker for this suite.
+
+### Audit-tool tests
+Local Python 3 unit tests: 3/3 PASS:
+- identical / changed / missing / candidate-only classification;
+- symlink rejection without following the target;
+- manifest path traversal rejection.
+
+The tool is read-only and has no copy/overwrite/patch behavior. Its strict mode returns exit code 2 when changed conflicts, missing canonical files, or unsafe symlinks are present.
+
+### Fresh FIX5 candidate-only verification
+- `go test -count=1 -timeout=90s ./...`: PASS (18.2s).
+- `go vet ./...`: PASS (separate bounded rerun).
+- `go test -race -count=1 -timeout=150s ./...`: PASS (20.3s).
+- `python -m unittest discover -s tests -v`: PASS (6/6, 2.35s).
+- Node v22.16.0 inline UI script syntax: PASS (1 inline block).
+- Windows amd64 cross-build: PASS, PE32+; output SHA-256 `809af7f9e306967a821d3c73565071f0cc7677b27925f99cdb0381c827bc09f9`.
+- Windows 386 cross-build: PASS, PE32; output SHA-256 `a3dc4c4fb63a33388244ed0041d942e19f2a648164e5af200f7dc8ed6bab629c`.
+- The first combined chained test invocation timed out after the unit test phase; vet and race were then rerun independently and passed. Preserve the timeout as the first-attempt record.
+
+### CI / runner status
+On current source/docs HEAD `d65f7f04db289cd4f42f491d85349b48b99b00a5`, tree `59cdb6c37443cfa292f3aeeec54f1c180e2c64b9`:
+- CAD Drawing Repair Pro CI run `47008314518`: failure, job step list empty (`steps=[]`), no runner step evidence or retrievable logs.
+- Minimal Runner Smoke run `47008314634`: failure, job step list empty (`steps=[]`), no runner step evidence or retrievable logs.
+- Both are `ENVIRONMENT_BLOCKED / NOT_RUN`, not code test failures and not passes. One controlled retry on the original CI and the minimal smoke workflow have already been used. Stop retries.
+
+## 8. Current safe boundary
+
+The canonical source branch has only audit/tooling/documentation/workflow changes in Batch 02. No FIX5 product source file has yet been copied into the canonical R2 tree. This is intentional: the eight shared-file conflicts and ten R2-only files require a source-level semantic merge; the local runtime does not have the canonical private checkout, the R2 Project bundle/source ZIP has no authorized raw-byte materialization path, and both GitHub Actions jobs currently have no runner steps. Until an integrated checkout is available and compiled, do not label any candidate-only module as integrated.
+
+Next implementation gate: obtain a clean local checkout of the exact canonical commit/tree and the verified R2 bundle/source archive, then transplant unique modules in dependency order and merge shared files serially. If those exact inputs remain unavailable, continue read-only source/API contract review only; do not invent an integrated build.
