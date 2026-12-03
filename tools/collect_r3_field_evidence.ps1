@@ -26,13 +26,14 @@ function Get-FileEvidence([string] $Path, [string] $Kind) {
     $item = Get-Item -LiteralPath $resolved -ErrorAction Stop
     if ($item.PSIsContainer) { throw "Expected a file, received directory: $Path" }
     $hash = Get-FileHash -LiteralPath $resolved -Algorithm SHA256
+    $versionInfo = $item.VersionInfo
     [ordered]@{
         kind = $Kind
         path = $resolved
         bytes = [long]$item.Length
         sha256 = $hash.Hash.ToLowerInvariant()
         last_write_utc = $item.LastWriteTimeUtc.ToString('o')
-        file_version = if ($item.VersionInfo) { $item.VersionInfo.FileVersion } else { $null }
+        file_version = $versionInfo.FileVersion
     }
 }
 
@@ -59,12 +60,14 @@ foreach ($process in $cadProcesses) {
     } catch {
         $exe = 'UNREADABLE'
     }
+    $processStart = $null
+    try { $processStart = $process.StartTime.ToUniversalTime().ToString('o') } catch { $processStart = $null }
     $cadEvidence += [ordered]@{
         pid = $process.Id
         process_name = $process.ProcessName
         executable = $exe
         file_version = $version
-        start_time = try { $process.StartTime.ToUniversalTime().ToString('o') } catch { $null }
+        start_time = $processStart
     }
 }
 
