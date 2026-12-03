@@ -673,8 +673,11 @@ func lispList(ss ...string) (string, error) {
 	return "(" + strings.Join(v, " ") + ")", nil
 }
 func makeExpression(mode, core, report string, changes []Change) (string, error) {
-	if mode != "SCAN" && mode != "APPLY" {
+	if mode != "SCAN" && mode != "APPLY" && mode != "MEASURE" {
 		return "", errors.New("非法模式")
+	}
+	if mode == "MEASURE" && len(changes) != 0 {
+		return "", errors.New("L5 只读测量不接受任何修改指令")
 	}
 	fonts, texts, xrefs := []string{}, []string{}, []string{}
 	for _, c := range changes {
@@ -717,7 +720,11 @@ func makeExpression(mode, core, report string, changes []Change) (string, error)
 	if e != nil {
 		return "", e
 	}
-	return "(load " + a + ")\n(cdrp:run " + b + " " + c + " '(" + strings.Join(fonts, " ") + ") '(" + strings.Join(texts, " ") + ") '(" + strings.Join(xrefs, " ") + "))\n", nil
+	runFunc := "cdrp:run"
+	if mode == "MEASURE" {
+		runFunc = "cdrp:l5-run"
+	}
+	return "(load " + a + ")\n(" + runFunc + " " + b + " " + c + " '(" + strings.Join(fonts, " ") + ") '(" + strings.Join(texts, " ") + ") '(" + strings.Join(xrefs, " ") + "))\n", nil
 }
 
 // Each real AutoCAD run keeps its trace under %%LOCALAPPDATA%%\CDRP2014\logs.
@@ -798,7 +805,7 @@ func runConsole(parent context.Context, console, dwg, mode, core string, changes
 	ctx, cancel := context.WithTimeout(parent, 180*time.Second)
 	defer cancel()
 	args := []string{"/i", dwg, "/s", script}
-	if mode == "SCAN" {
+	if mode == "SCAN" || mode == "MEASURE" {
 		args = append(args, "/readonly")
 	}
 	cmd := exec.CommandContext(ctx, console, args...)
