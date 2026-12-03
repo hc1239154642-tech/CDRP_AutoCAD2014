@@ -83,7 +83,7 @@ jobs:
               in_comment = False
               for char in source:
                   if in_comment:
-                      if char == '\\n':
+                      if char == '\n':
                           in_comment = False
                       continue
                   if in_string:
