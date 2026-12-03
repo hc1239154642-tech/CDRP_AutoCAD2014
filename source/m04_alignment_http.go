@@ -6,11 +6,31 @@ import (
 	"strings"
 )
 
+type M04BlockOption struct {
+	Name                string `json:"name"`
+	Base                string `json:"base"`
+	OutlineMin          string `json:"outline_min"`
+	OutlineMax          string `json:"outline_max"`
+	Status              string `json:"status"`
+	RectangleCandidates int    `json:"rectangle_candidates"`
+}
+type M04InsertOption struct {
+	Owner     string  `json:"owner"`
+	Handle    string  `json:"handle"`
+	Block     string  `json:"block"`
+	OriginOCS string  `json:"origin_ocs"`
+	ScaleX    float64 `json:"scale_x"`
+	ScaleY    float64 `json:"scale_y"`
+	ScaleZ    float64 `json:"scale_z"`
+	Rotation  float64 `json:"rotation"`
+	Normal    string  `json:"normal"`
+	Status    string  `json:"status"`
+}
 type M04MeasuredFile struct {
-	Source       string   `json:"source"`
-	SourceSHA256 string   `json:"source_sha256"`
-	LocalBlocks  []string `json:"local_blocks"`
-	FrameInserts []string `json:"frame_inserts"`
+	Source       string            `json:"source"`
+	SourceSHA256 string            `json:"source_sha256"`
+	Blocks       []M04BlockOption  `json:"blocks"`
+	Inserts      []M04InsertOption `json:"inserts"`
 }
 
 func (a *AppServer) apiM04Measured(w http.ResponseWriter, r *http.Request) {
@@ -36,15 +56,13 @@ func (a *AppServer) apiM04Measured(w http.ResponseWriter, r *http.Request) {
 		if err != nil || current != audit.SourceSHA256 {
 			continue
 		}
-		item := M04MeasuredFile{Source: audit.Source, SourceSHA256: audit.SourceSHA256, LocalBlocks: []string{}, FrameInserts: []string{}}
+		item := M04MeasuredFile{Source: audit.Source, SourceSHA256: audit.SourceSHA256, Blocks: []M04BlockOption{}, Inserts: []M04InsertOption{}}
 		for _, block := range audit.Blocks {
-			if block.Status == "SINGLE_RECTANGLE_CANDIDATE_UNVERIFIED" {
-				item.LocalBlocks = append(item.LocalBlocks, block.Name)
-			}
+			item.Blocks = append(item.Blocks, M04BlockOption{block.Name, block.Base, block.OutlineMin, block.OutlineMax, block.Status, block.RectangleCandidates})
 		}
 		for _, insert := range audit.Inserts {
 			if insert.Owner == "MODEL" || insert.Owner == "PAPER" {
-				item.FrameInserts = append(item.FrameInserts, fmt.Sprintf("%s | %s | %s", insert.Handle, insert.Block, insert.Owner))
+				item.Inserts = append(item.Inserts, M04InsertOption{insert.Owner, insert.Handle, insert.Block, insert.OriginOCS, insert.ScaleX, insert.ScaleY, insert.ScaleZ, insert.Rotation, insert.Normal, insert.Status})
 			}
 		}
 		values = append(values, item)
