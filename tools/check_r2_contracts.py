@@ -20,7 +20,7 @@ def check(root: Path) -> list[str]:
     source = root / "source"
     required = [source / "server.go", source / "core.lsp", source / "main.go",
                 source / "ui" / "index.html"]
-    missing = [str(path.relative_to(root)) for path in required if not path.is_file()]
+    missing = [path.relative_to(root).as_posix() for path in required if not path.is_file()]
     if missing:
         return ["missing required source files: " + ", ".join(missing)]
 
