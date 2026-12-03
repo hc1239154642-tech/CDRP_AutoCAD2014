@@ -114,6 +114,10 @@ func TestM04APIRequiresSessionMeasurementsAndFreshHashes(t *testing.T) {
 	if got:=send();got.Code!=409{t.Fatalf("unmeasured access should fail: %d %s",got.Code,got.Body.String())}
 	app.l5Audits[pathKey(fileA)]=a;app.l5Audits[pathKey(fileB)]=b
 	if got:=send();got.Code!=200{t.Fatalf("valid preview rejected: %d %s",got.Code,got.Body.String())}
+	lock := filepath.Join(root, "A.dwl")
+	if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil { t.Fatal(err) }
+	if got:=send();got.Code!=409{t.Fatalf("locked DWG accepted by M04 preview: %d %s",got.Code,got.Body.String())}
+	if err := os.Remove(lock); err != nil { t.Fatal(err) }
 	if got:=sendSameFile(app,req);got.Code!=400{t.Fatalf("same-file request accepted: %d %s",got.Code,got.Body.String())}
 	if err:=os.WriteFile(fileB,[]byte("EDITED AFTER MEASURE"),0600);err!=nil{t.Fatal(err)}
 	if got:=send();got.Code!=409{t.Fatalf("stale target accepted: %d %s",got.Code,got.Body.String())}
