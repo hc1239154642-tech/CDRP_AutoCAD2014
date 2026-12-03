@@ -11,6 +11,8 @@ class R3ContractTests(unittest.TestCase):
     def make_tree(self, root: Path) -> None:
         source = root / "source"
         (source / "ui").mkdir(parents=True)
+        tools_dir = root / "tools"
+        tools_dir.mkdir(parents=True)
         files = {
             "main.go": "//go:embed l5_measure.lsp\napp.l5core = l5core",
             "server.go": '\n'.join(f'mux.HandleFunc("{route}", handler)' for route in (
@@ -38,6 +40,12 @@ class R3ContractTests(unittest.TestCase):
             (source / name).write_text(text, encoding="utf-8")
         (source / "embedded_pdf_worker.exe").write_bytes(b"CDRP_WORKER_NOT_PACKAGED_YET\n")
         (source / "ui" / "index.html").write_text(files["UI_index.html"], encoding="utf-8")
+        (tools_dir / "build_windows_portable.ps1").write_text(
+            "PyInstaller==6.22.3\nPyMuPDF==1.26.7\nPillow==12.3.0\nCDRP_PDF_BUNDLED_ONLY\n"
+            "Check-PE $worker 131072\ngo test -count=1 -timeout=180s ./...\nGet-SHA256 $hostExe\n"
+            "[IO.File]::WriteAllBytes($workerTarget, $originalWorker)",
+            encoding="utf-8",
+        )
 
     def test_complete_r3_contract_passes(self):
         with tempfile.TemporaryDirectory() as temp:
