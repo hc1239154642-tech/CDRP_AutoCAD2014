@@ -32,7 +32,7 @@ class R3ContractTests(unittest.TestCase):
             "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
             "m06_pdf_post_test.go": "test",
             "m06_cross_audit_test.go": "test",
-            "UI_index.html": "m04PopulateSourceInserts\nm04PopulateTargetBlocks\nm04GeometryEvidence\npreviewM04Alignment\nbuildM06FusionManifest\ndownloadM06FusionCSV",
+            "UI_index.html": "m04PopulateSourceInserts\nm04PopulateTargetBlocks\nm04GeometryEvidence\npreviewM04Alignment\nbuildM06FusionManifest\ndownloadM06FusionCSV\nrunM06CrossAudit\nrunM06PDFProcess\ndownloadM06PDFScript",
         }
         for name, text in files.items():
             (source / name).write_text(text, encoding="utf-8")
