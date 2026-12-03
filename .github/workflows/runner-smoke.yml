@@ -4,9 +4,17 @@ on:
   push:
     branches:
       - dev/r3-source-reconciliation
+  pull_request:
+    branches:
+      - dev/r3-source-reconciliation
+      - r3/convergence-batch-01
 
 permissions:
   contents: read
+
+concurrency:
+  group: cdrp-runner-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   runner-smoke:

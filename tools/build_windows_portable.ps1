@@ -86,7 +86,7 @@ if ($env:GITHUB_SHA -match '^[0-9a-fA-F]{40}$' -and $env:GITHUB_SHA -ine $headCo
 }
 & $gitCommand.Source -C $root diff --quiet HEAD --
 if ($LASTEXITCODE -ne 0) { throw 'Tracked source tree is dirty; commit or revert changes before building.' }
-$untrackedInputs = @(& $gitCommand.Source -C $root ls-files --others --exclude-standard -- source tools docs)
+$untrackedInputs = @(& $gitCommand.Source -C $root ls-files --others --exclude-standard -- source tools docs tests .github/workflows)
 if ($LASTEXITCODE -ne 0) { throw 'Unable to verify untracked build/test inputs.' }
 if ($untrackedInputs.Count -gt 0) { throw "Untracked source/build/test inputs exist; refusing an incomplete provenance build: $($untrackedInputs -join ', ')" }
 $sourceCommit = $headCommit

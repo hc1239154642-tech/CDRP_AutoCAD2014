@@ -190,3 +190,49 @@ func TestM06PDFProcessReleasesBusyGateAfterRejectedPath(t *testing.T) {
 		t.Fatal("PDF post-process leaked shared busy gate after failure")
 	}
 }
+
+func TestM06PDFBatchPNGUsesResolvedFolderForRelativePath(t *testing.T) {
+	probe, ok := m06PythonCommand("import fitz; from PIL import Image")
+	if !ok {
+		t.Skip("Python runtime unavailable")
+	}
+	if err := probe.Run(); err != nil {
+		t.Skip("PyMuPDF/Pillow unavailable")
+	}
+
+	// Keep the request folder relative. m06RunPDFTool changes the child
+	// process working directory to a temporary folder, so the Python worker
+	// must receive the canonical absolute folder resolved by Go.
+	dir, err := os.MkdirTemp(".", ".m06-relative-batch-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+
+	fixturePath := filepath.Join(dir, "fixture.pdf")
+	createFixture, ok := m06PythonCommand(
+		"import fitz,sys; d=fitz.open(); p=d.new_page(width=210*72/25.4,height=297*72/25.4); p.insert_text((36,36),'relative folder fixture'); d.save(sys.argv[1]); d.close()",
+		fixturePath,
+	)
+	if !ok {
+		t.Skip("Python runtime unavailable")
+	}
+	if err := createFixture.Run(); err != nil {
+		t.Skip("PyMuPDF unavailable")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	result, err := m06RunPDFTool(ctx, M06PDFRequest{
+		Action: "batch-png", Folder: dir, Inputs: []string{"fixture.pdf"}, DPI: 100, Tile: 256,
+	})
+	if err != nil {
+		t.Fatalf("batch PNG failed for a relative folder: %v", err)
+	}
+	if result["status"] != "BATCH_PNG_FROM_EXISTING_PDF_VISUAL_UNVERIFIED" {
+		t.Fatalf("unexpected batch PNG status: %+v", result)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "fixture_page_001.png")); err != nil {
+		t.Fatalf("relative-folder PNG output missing: %v", err)
+	}
+}
