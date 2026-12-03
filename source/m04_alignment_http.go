@@ -88,7 +88,13 @@ func (a *AppServer) apiM04AlignPreview(w http.ResponseWriter, r *http.Request) {
 	target, targetOK := a.files[pathKey(req.Target)]
 	sa, saOK := a.l5Audits[pathKey(req.Source)]
 	ta, taOK := a.l5Audits[pathKey(req.Target)]
+	a.busy = true
 	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.busy = false
+		a.mu.Unlock()
+	}()
 	if !sourceOK || !targetOK || !saOK || !taOK || !strings.EqualFold(sa.Source, source) || !strings.EqualFold(ta.Source, target) {
 		jsonError(w, 409, "源图/目标图均须先在本次程序会话中完成原生只读测量，并仍存在于导入清单")
 		return
