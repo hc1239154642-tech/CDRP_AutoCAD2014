@@ -100,6 +100,7 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("run_l5_host_acceptance.ps1", PACKAGE)
         self.assertIn("INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW", PACKAGE)
         self.assertIn("SkipBuild", PACKAGE)
+        self.assertIn("'tools/package_r3_field_test.ps1'", WORKFLOW)
         self.assertIn("$shaPath = $zipPath + '.sha256'", PACKAGE)
         self.assertNotIn("\\${{ github.run_id }}", WORKFLOW)
 

@@ -48,6 +48,7 @@ jobs:
         run: |
           $scripts = @(
             'tools/build_windows_portable.ps1',
+            'tools/package_r3_field_test.ps1',
             'tools/collect_r3_field_evidence.ps1',
             'tools/run_l5_host_acceptance.ps1'
           )
