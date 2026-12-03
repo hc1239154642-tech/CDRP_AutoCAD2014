@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-//go:embed core.lsp ui/index.html m06_layout_pdf.lsp m06_advanced_2018.lsp m06_frame_template.dxf m06_plot.cs xref_report.cs
+//go:embed core.lsp l5_measure.lsp ui/index.html m06_layout_pdf.lsp m06_advanced_2018.lsp m06_frame_template.dxf m06_plot.cs xref_report.cs
 var assets embed.FS
 var htmlUI string
 
@@ -57,6 +57,16 @@ func main() {
 		fatal(e)
 		return
 	}
+	l5Bytes, e := assets.ReadFile("l5_measure.lsp")
+	if e != nil {
+		fatal(e)
+		return
+	}
+	l5core := filepath.Join(folder, "cdrp_l5_measure.lsp")
+	if e = os.WriteFile(l5core, l5Bytes, 0600); e != nil {
+		fatal(e)
+		return
+	}
 	listener, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		fatal(e)
@@ -65,6 +75,7 @@ func main() {
 	defer listener.Close()
 	key := newToken()
 	app := newAppServer(key, core)
+	app.l5core = l5core
 	server := http.Server{Handler: app.route(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
 	url := "http://" + listener.Addr().String() + "/"
 	urlInfo := filepath.Join(os.TempDir(), "CDRP2014_OPEN_URL.txt")
