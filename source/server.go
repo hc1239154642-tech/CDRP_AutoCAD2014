@@ -84,6 +84,8 @@ type AppServer struct {
 	mu            sync.Mutex
 	key           string
 	core          string
+	l5core        string
+	l5Audits      map[string]L5MeasureAudit
 	files         map[string]string
 	plans         []Plan
 	drawingScans  map[string]Scan
@@ -99,7 +101,7 @@ type AppServer struct {
 }
 
 func newAppServer(key, core string) *AppServer {
-	return &AppServer{key: key, core: core, files: map[string]string{}, exitCh: make(chan struct{}), state: JobState{Phase: "idle", Previews: []Preview{}, Results: []ResultRow{}}}
+	return &AppServer{key: key, core: core, files: map[string]string{}, l5Audits: map[string]L5MeasureAudit{}, exitCh: make(chan struct{}), state: JobState{Phase: "idle", Previews: []Preview{}, Results: []ResultRow{}}}
 }
 func (a *AppServer) route() http.Handler {
 	mux := http.NewServeMux()
@@ -127,6 +129,7 @@ func (a *AppServer) route() http.Handler {
 	mux.HandleFunc("/api/m06-script", a.apiM06Script)
 	mux.HandleFunc("/api/m06-frame", a.apiM06Frame)
 	mux.HandleFunc("/api/m06-plot", a.apiM06Plot)
+	mux.HandleFunc("/api/l5-measure", a.apiL5Measure)
 	mux.HandleFunc("/api/exit", a.apiExit)
 	return mux
 }
