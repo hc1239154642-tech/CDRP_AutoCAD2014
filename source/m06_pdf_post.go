@@ -177,7 +177,7 @@ func m06PDFCommand(ctx context.Context, script string, args []string) (*exec.Cmd
 }
 
 func m06RunPDFTool(ctx context.Context, req M06PDFRequest) (map[string]any, error) {
-	_, inputs, output, err := m06PDFFolderAndFiles(req)
+	folder, inputs, output, err := m06PDFFolderAndFiles(req)
 	if err != nil {
 		return nil, err
 	}
@@ -211,7 +211,7 @@ func m06RunPDFTool(ctx context.Context, req M06PDFRequest) (map[string]any, erro
 	case "merge":
 		args = append([]string{"merge", output}, inputs...)
 	case "batch-png":
-		args = []string{"batch-png", req.Folder, "--dpi", fmt.Sprint(req.DPI), "--tile", fmt.Sprint(req.Tile)}
+		args = []string{"batch-png", folder, "--dpi", fmt.Sprint(req.DPI), "--tile", fmt.Sprint(req.Tile)}
 		if req.ExpectedPaper != "" {
 			args = append(args, "--expected-paper", req.ExpectedPaper)
 		}

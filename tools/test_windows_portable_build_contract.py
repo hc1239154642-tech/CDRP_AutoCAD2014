@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = (ROOT / "tools" / "build_windows_portable.ps1").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github" / "workflows" / "windows-portable.yml").read_text(encoding="utf-8")
 HOST = (ROOT / "tools" / "run_l5_host_acceptance.ps1").read_text(encoding="utf-8")
+CI = (ROOT / ".github" / "workflows" / "cdrp-ci.yml").read_text(encoding="utf-8")
+RUNNER_SMOKE = (ROOT / ".github" / "workflows" / "runner-smoke.yml").read_text(encoding="utf-8")
 
 
 class WindowsPortableBuildContractTests(unittest.TestCase):
@@ -36,6 +38,7 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
     def test_build_requires_clean_source_tree_and_exact_git_sha(self):
         self.assertIn('diff --quiet HEAD --', BUILD)
         self.assertIn('ls-files --others --exclude-standard -- source', BUILD)
+        self.assertIn('tests .github/workflows', BUILD)
         self.assertIn('GITHUB_SHA', BUILD)
         self.assertIn('Checked-out Git HEAD differs from GITHUB_SHA', BUILD)
 
@@ -86,6 +89,22 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn('original_bytes_unchanged = ($after -eq $before)', HOST)
         self.assertNotIn("'_Y'", HOST)
 
+    def test_ci_serializes_pr_runs_and_smoke_checks_pr_runner_allocation(self):
+        self.assertIn("pull_request:", CI)
+        self.assertIn("push:", CI)
+        self.assertIn("dev/r3-source-reconciliation", CI)
+        self.assertIn("r3/convergence-batch-01", CI)
+        self.assertIn("tests/**", CI)
+        self.assertIn(".github/workflows/**", CI)
+        self.assertIn("concurrency:", CI)
+        self.assertIn("cancel-in-progress: true", CI)
+        self.assertIn("actions/setup-python@v5", CI)
+        self.assertIn("PyMuPDF==1.26.7", CI)
+        self.assertIn("Pillow==12.3.0", CI)
+        self.assertIn("pull_request:", RUNNER_SMOKE)
+        self.assertIn("r3/convergence-batch-01", RUNNER_SMOKE)
+        self.assertIn("concurrency:", RUNNER_SMOKE)
+        self.assertIn("cancel-in-progress: true", RUNNER_SMOKE)
     def test_workflow_builds_and_uploads_the_exact_test_candidate(self):
         self.assertIn("runs-on: windows-latest", WORKFLOW)
         self.assertIn("actions/setup-go@v5", WORKFLOW)
