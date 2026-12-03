@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -235,4 +236,59 @@ func TestM06PDFBatchPNGUsesResolvedFolderForRelativePath(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "fixture_page_001.png")); err != nil {
 		t.Fatalf("relative-folder PNG output missing: %v", err)
 	}
+}
+func TestM06SharedTaskGateAllowsOnlyOneConcurrentOwner(t *testing.T) {
+	app := newAppServer("secret", "")
+	const contenders = 32
+	start := make(chan struct{})
+	wins := make(chan bool, contenders)
+	var wg sync.WaitGroup
+	for i := 0; i < contenders; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			wins <- app.tryAcquireSharedTask()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(wins)
+	acquired := 0
+	for ok := range wins {
+		if ok { acquired++ }
+	}
+	if acquired != 1 {
+		t.Fatalf("shared task gate admitted %d owners; want exactly one", acquired)
+	}
+	app.releaseSharedTask()
+	if !app.tryAcquireSharedTask() {
+		t.Fatal("shared task gate did not reopen after owner released it")
+	}
+	app.releaseSharedTask()
+}
+
+func TestM06PDFProcessReleasesSharedGateAfterCancellation(t *testing.T) {
+	probe, ok := m06PythonCommand("import fitz")
+	if !ok { t.Skip("Python runtime unavailable") }
+	if err := probe.Run(); err != nil { t.Skip("PyMuPDF unavailable") }
+	dir := t.TempDir()
+	pdfPath := filepath.Join(dir, "cancel.pdf")
+	create, ok := m06PythonCommand("import fitz,sys; d=fitz.open(); d.new_page(); d.save(sys.argv[1]); d.close()", pdfPath)
+	if !ok { t.Skip("Python runtime unavailable") }
+	if err := create.Run(); err != nil { t.Skip("PyMuPDF unavailable") }
+	payload, err := json.Marshal(M06PDFRequest{Action: "verify", Folder: dir, Inputs: []string{"cancel.pdf"}})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest("POST", "/api/m06-pdf-process", strings.NewReader(string(payload))).WithContext(ctx)
+	req.Header.Set("X-CDRP-Key", "secret")
+	app := newAppServer("secret", "")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != 422 { t.Fatalf("canceled PDF request returned %d: %s", res.Code, res.Body.String()) }
+	app.mu.Lock()
+	busy := app.busy
+	app.mu.Unlock()
+	if busy { t.Fatal("canceled PDF request leaked the shared task gate") }
 }

@@ -257,6 +257,26 @@ func (a *AppServer) apiM06PDFTool(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="CDRP_M06_OFFLINE_PDF_PIPELINE.py"`)
 	_, _ = w.Write(m06PDFPipeline)
 }
+
+// tryAcquireSharedTask reserves the AppServer busy gate atomically.
+// The gate is shared with CAD preparation/plotting and offline PDF processing.
+func (a *AppServer) tryAcquireSharedTask() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.busy {
+		return false
+	}
+	a.busy = true
+	return true
+}
+
+// releaseSharedTask releases a gate previously acquired by this operation.
+func (a *AppServer) releaseSharedTask() {
+	a.mu.Lock()
+	a.busy = false
+	a.mu.Unlock()
+}
+
 func (a *AppServer) apiM06PDFProcess(w http.ResponseWriter, r *http.Request) {
 	if !a.authorize(w, r) {
 		return
@@ -273,21 +293,14 @@ func (a *AppServer) apiM06PDFProcess(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	a.mu.Lock()
-	if a.busy {
-		a.mu.Unlock()
+	// Reserve the same mutex-protected task gate used by CAD operations for
+	// the complete PDF read/write operation. The helper makes acquisition
+	// atomic and keeps release paired with this handler's successful acquire.
+	if !a.tryAcquireSharedTask() {
 		jsonError(w, http.StatusConflict, "CAD/PDF 任务尚在执行，离线 PDF 处理暂不启动")
 		return
 	}
-	// Reserve the shared task gate for the complete PDF read/write operation.
-	// This prevents CAD plotting and other PDF jobs from racing on the same files.
-	a.busy = true
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		a.busy = false
-		a.mu.Unlock()
-	}()
+	defer a.releaseSharedTask()
 	timeout := 30 * time.Second
 	if req.Action == "png" || req.Action == "merge" || req.Action == "batch-png" {
 		timeout = 120 * time.Second
