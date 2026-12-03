@@ -81,7 +81,7 @@ type framePaperMatch struct {
 // carries extents only, not ordered local vertices or an OCS transform.
 func classifyFramePaper(width, height float64) framePaperMatch {
 	match := framePaperMatch{AxisEvidence: "WORLD_AABB_ONLY", OrientationVerified: false}
-	if !isFinite(width) || !isFinite(height) || width <= 0 || height <= 0 {
+	if math.IsNaN(width) || math.IsInf(width, 0) || math.IsNaN(height) || math.IsInf(height, 0) || width <= 0 || height <= 0 {
 		return match
 	}
 	long, short := math.Max(width, height), math.Min(width, height)
