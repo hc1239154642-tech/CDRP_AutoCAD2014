@@ -74,46 +74,47 @@ jobs:
           python3 <<'PY'
           from pathlib import Path
 
-          path = Path('source/core.lsp')
-          source = path.read_text(encoding='utf-8')
-          depth = 0
-          minimum = 0
-          in_string = False
-          escaped = False
-          in_comment = False
-          for char in source:
-              if in_comment:
-                  if char == '\\n':
-                      in_comment = False
-                  continue
-              if in_string:
-                  if escaped:
-                      escaped = False
+          for path in (Path('source/core.lsp'), Path('source/l5_measure.lsp')):
+              source = path.read_text(encoding='utf-8')
+              depth = 0
+              minimum = 0
+              in_string = False
+              escaped = False
+              in_comment = False
+              for char in source:
+                  if in_comment:
+                      if char == '\\n':
+                          in_comment = False
                       continue
-                  if char == '\\\\':
-                      escaped = True
+                  if in_string:
+                      if escaped:
+                          escaped = False
+                          continue
+                      if char == '\\\\':
+                          escaped = True
+                          continue
+                      if char == '"':
+                          in_string = False
                       continue
-                  if char == '"':
-                      in_string = False
-                  continue
-              if char == ';':
-                  in_comment = True
-              elif char == '"':
-                  in_string = True
-              elif char == '(':
-                  depth += 1
-              elif char == ')':
-                  depth -= 1
-                  minimum = min(minimum, depth)
-          if depth != 0 or minimum < 0 or in_string:
-              raise SystemExit(f'AutoLISP balance failed: depth={depth}, minimum={minimum}, in_string={in_string}')
-          print('AutoLISP parentheses and strings balanced')
+                  if char == ';':
+                      in_comment = True
+                  elif char == '"':
+                      in_string = True
+                  elif char == '(':
+                      depth += 1
+                  elif char == ')':
+                      depth -= 1
+                      minimum = min(minimum, depth)
+              if depth != 0 or minimum < 0 or in_string:
+                  raise SystemExit(f'{path}: AutoLISP balance failed: depth={depth}, minimum={minimum}, in_string={in_string}')
+              print(f'{path}: parentheses and strings balanced')
           PY
 
       - name: Run source reconciliation and R2 contract tests
         run: |
           python -m unittest discover -s tools -p 'test_*.py' -v
           python tools/check_r2_contracts.py
+          python tools/check_r3_contracts.py
 
       - name: Cross-build Windows x64 and x86
         working-directory: source
