@@ -58,6 +58,10 @@ func (a *AppServer) apiM06CrossAudit(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for _, audit := range audits {
+		if err := checkNoDWGLock(audit.Source); err != nil {
+			jsonError(w, http.StatusConflict, "DWG 当前打开或存在锁文件，不能使用缓存测量: "+audit.Source)
+			return
+		}
 		hash, err := shaFile(audit.Source)
 		if err != nil || !strings.EqualFold(hash, audit.SourceSHA256) {
 			jsonError(w, http.StatusConflict, "DWG 已更改，请重新测量: "+audit.Source)
@@ -77,6 +81,10 @@ func (a *AppServer) apiM06CrossAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, audit := range audits {
+		if err := checkNoDWGLock(audit.Source); err != nil {
+			jsonError(w, http.StatusConflict, "PDF 校核期间 DWG 被打开，报告作废: "+audit.Source)
+			return
+		}
 		hash, hashErr := shaFile(audit.Source)
 		if hashErr != nil || !strings.EqualFold(hash, audit.SourceSHA256) {
 			jsonError(w, http.StatusConflict, "PDF 校核完成后源 DWG 已变化，报告作废: "+audit.Source)
