@@ -61,7 +61,7 @@ func m06SafePDFBaseName(s, ext string) bool {
 	}
 	return true
 }
-func m06ValidPDFName(s string) bool { return m06SafePDFBaseName(s, ".pdf") }
+func m06ValidPDFName(s string) bool         { return m06SafePDFBaseName(s, ".pdf") }
 func m06ValidOutputName(s, ext string) bool { return m06SafePDFBaseName(s, ext) }
 
 func m06ValidatePDFRequest(req M06PDFRequest) error {

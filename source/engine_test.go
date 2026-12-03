@@ -862,7 +862,6 @@ func TestModelFramesUseOuterBorderForEachXrefInsertion(t *testing.T) {
 	}
 }
 
-
 func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 	core, err := assets.ReadFile("core.lsp")
 	if err != nil {
@@ -885,7 +884,6 @@ func TestInteractiveScanRefusesUnsavedDrawingBeforeWritingReport(t *testing.T) {
 		t.Fatal("CDRP_SCAN must reject unsaved drawings before creating or writing the scan report")
 	}
 }
-
 
 func TestM03ProxyMetadataIsPreservedByScanParser(t *testing.T) {
 	raw := "BEGIN\\tCDRP\\tSCAN\\n" +

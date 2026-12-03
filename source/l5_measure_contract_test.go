@@ -36,14 +36,14 @@ func TestL5ContractParserIsReadOnlyAndConservative(t *testing.T) {
 
 func TestL5ContractParserRejectsCorruptAndForgedEvidence(t *testing.T) {
 	cases := map[string]string{
-		"missing begin": strings.Replace(l5ContractFixture, "BEGIN\tCDRP_L5_MEASURE_V1\tMEASURE\t19.1s (LMS Tech)\tTest2014.dwg\n", "", 1),
-		"missing counts": strings.Replace(l5ContractFixture, "COUNTS\t1\t1\t1\t1\n", "", 1),
-		"missing result": strings.Replace(l5ContractFixture, "RESULT\tMEASURED\n", "", 1),
-		"forged found at": strings.Replace(l5ContractFixture, "\t\tFOUND_AT_NOT_VERIFIED", "\tC:\\fake\\frame.dwg\tFOUND_AT_NOT_VERIFIED", 1),
-		"invalid coordinate": strings.Replace(l5ContractFixture, "594.000000000000", "NaN", 1),
-		"unknown record": strings.Replace(l5ContractFixture, "TEXT\tBLOCK:A2 TK", "MAGIC\tBLOCK:A2 TK", 1),
+		"missing begin":         strings.Replace(l5ContractFixture, "BEGIN\tCDRP_L5_MEASURE_V1\tMEASURE\t19.1s (LMS Tech)\tTest2014.dwg\n", "", 1),
+		"missing counts":        strings.Replace(l5ContractFixture, "COUNTS\t1\t1\t1\t1\n", "", 1),
+		"missing result":        strings.Replace(l5ContractFixture, "RESULT\tMEASURED\n", "", 1),
+		"forged found at":       strings.Replace(l5ContractFixture, "\t\tFOUND_AT_NOT_VERIFIED", "\tC:\\fake\\frame.dwg\tFOUND_AT_NOT_VERIFIED", 1),
+		"invalid coordinate":    strings.Replace(l5ContractFixture, "594.000000000000", "NaN", 1),
+		"unknown record":        strings.Replace(l5ContractFixture, "TEXT\tBLOCK:A2 TK", "MAGIC\tBLOCK:A2 TK", 1),
 		"extra trailing record": l5ContractFixture + "XREF\tEXTRA\tpath\t4\t\tFOUND_AT_NOT_VERIFIED\n",
-		"count mismatch": strings.Replace(l5ContractFixture, "COUNTS\t1\t1\t1\t1", "COUNTS\t1\t2\t1\t1", 1),
+		"count mismatch":        strings.Replace(l5ContractFixture, "COUNTS\t1\t1\t1\t1", "COUNTS\t1\t2\t1\t1", 1),
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -128,7 +128,6 @@ func TestL5SnapshotRejectsMissingSourceAndCleansPartialOutput(t *testing.T) {
 	}
 }
 
-
 func TestL5LispIsReadOnlyAndRejectsUnsavedDrawing(t *testing.T) {
 	data, err := os.ReadFile("l5_measure.lsp")
 	if err != nil {
@@ -147,7 +146,6 @@ func TestL5LispIsReadOnlyAndRejectsUnsavedDrawing(t *testing.T) {
 	}
 }
 
-
 func TestL5SnapshotCleanupRemovesAutoCADSidecars(t *testing.T) {
 	root := t.TempDir()
 	stem := filepath.Join(root, "CDRP_L5_SCAN_fixture")
@@ -165,26 +163,36 @@ func TestL5SnapshotCleanupRemovesAutoCADSidecars(t *testing.T) {
 	}
 }
 
-
 func TestL5RectangleProbeRejectsPolylineThickness(t *testing.T) {
 	data, err := os.ReadFile("l5_measure.lsp")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	text := string(data)
 	if !strings.Contains(text, "(cdrp:l5-g ed 39 0.0)") {
 		t.Fatal("rectangle candidate must reject LWPOLYLINE thickness; 2D frame proof cannot accept an extruded polyline")
 	}
 }
 
-
 func TestCheckNoDWGLockRejectsDWLAndDWL2(t *testing.T) {
 	dir := t.TempDir()
 	dwg := filepath.Join(dir, "plan.dwg")
-	if err := os.WriteFile(dwg, []byte("dwg"), 0600); err != nil { t.Fatal(err) }
-	if err := checkNoDWGLock(dwg); err != nil { t.Fatalf("unlocked DWG refused: %v", err) }
+	if err := os.WriteFile(dwg, []byte("dwg"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNoDWGLock(dwg); err != nil {
+		t.Fatalf("unlocked DWG refused: %v", err)
+	}
 	for _, ext := range []string{".dwl", ".dwl2"} {
 		lock := filepath.Join(dir, "plan"+ext)
-		if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil { t.Fatal(err) }
-		if err := checkNoDWGLock(dwg); err == nil { t.Fatalf("active/stale lock %s was ignored", ext) }
-		if err := os.Remove(lock); err != nil { t.Fatal(err) }
+		if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkNoDWGLock(dwg); err == nil {
+			t.Fatalf("active/stale lock %s was ignored", ext)
+		}
+		if err := os.Remove(lock); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

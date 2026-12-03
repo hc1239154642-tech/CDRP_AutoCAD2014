@@ -50,7 +50,6 @@ func l5Corner(origin, base L5Point, scaleX, scaleY, angle, x, y float64) L5Point
 	return L5Point{X: origin.X + dx*c - dy*s, Y: origin.Y + dx*s + dy*c}
 }
 
-
 var l5Papers = []struct {
 	name string
 	w, h float64
