@@ -38,7 +38,7 @@ if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Plat
 $root = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $root 'source'
 $script = Join-Path $src 'm06_pdf_pipeline.py'
-$fixture = Join-Path $src 'testdata\a4_fixture.pdf'
+$fixture = Join-Path $build 'a4_fixture.pdf'
 $upperUI = Join-Path $src 'UI_index.html'
 $lowerUI = Join-Path $src 'ui\index.html'
 $workerTarget = Join-Path $src 'embedded_pdf_worker.exe'
@@ -55,7 +55,6 @@ $originalWorker = [IO.File]::ReadAllBytes($workerTarget)
 $workerInstalled = $false
 
 if (-not (Test-Path -LiteralPath $script)) { throw "Missing PDF pipeline: $script" }
-if (-not (Test-Path -LiteralPath $fixture)) { throw "Missing PDF fixture: $fixture" }
 if (-not (Test-Path -LiteralPath $upperUI) -or -not (Test-Path -LiteralPath $lowerUI)) { throw 'Missing UI source copy.' }
 $upperBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($upperUI))
 $lowerBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($lowerUI))
@@ -91,6 +90,8 @@ try {
     Assert-OK 'Pinned PDF dependencies'
     & $python -c "import fitz; from PIL import Image; print('PyMuPDF',fitz.VersionBind,'Pillow',Image.__version__)"
     Assert-OK 'PDF runtime import preflight'
+    & $python -c "import fitz,sys; d=fitz.open(); p=d.new_page(width=210*72/25.4,height=297*72/25.4); p.insert_text((36,36),'A4 fixture'); d.save(sys.argv[1]); d.close()" $fixture
+    Assert-OK 'Synthetic A4 PDF fixture'
 
     Write-Host '[3/7] Freeze offline PDF pipeline into one worker executable'
     & $python -m PyInstaller --noconfirm --clean --onefile --console --noupx --name 'cdrp_pdf_worker' --distpath $dist --workpath $work --specpath $spec --hidden-import fitz --hidden-import PIL.Image --collect-all pymupdf --collect-all PIL $script
