@@ -19,7 +19,7 @@ class R3ContractTests(unittest.TestCase):
                 "/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan",
                 "/api/m06-cross-audit", "/api/m06-pdf-tool", "/api/m06-pdf-process")),
             "engine.go": 'mode == "MEASURE"\nrunFunc = "cdrp:l5-run"\nargs = append(args, "/readonly")',
-            "l5_measure.go": "func makeL5StagingCopy() { os.CreateTemp() }\nshaFile(src)\ncopied != before",
+            "l5_measure.go": "func makeL5StagingCopy() { os.CreateTemp() }\nshaFile(src)\ncopied != before\nsnapshotBefore\nsnapshotAfter\nsnapshotErr",
             "l5_measure.lsp": '(getvar "DBMOD")\n(open logfile "w")\n(cdrp:l5-g ed 39 0.0)',
             "l5_measure_http.go": "context.WithTimeout\nM04WriteAllowed\nM06PrintAllowed",
             "l5_geometry.go": 'l5Papers = []string{"A2+0.5", "891, 420"}\n0.005\n0.0125',
