@@ -38,11 +38,11 @@ if (-not [Environment]::Is64BitOperatingSystem -or [Environment]::OSVersion.Plat
 $root = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $root 'source'
 $script = Join-Path $src 'm06_pdf_pipeline.py'
+$build = Join-Path $root '.build_portable'
 $fixture = Join-Path $build 'a4_fixture.pdf'
 $upperUI = Join-Path $src 'UI_index.html'
 $lowerUI = Join-Path $src 'ui\index.html'
 $workerTarget = Join-Path $src 'embedded_pdf_worker.exe'
-$build = Join-Path $root '.build_portable'
 $venv = Join-Path $build 'venv'
 $dist = Join-Path $build 'worker_dist'
 $work = Join-Path $build 'pyinstaller_work'
