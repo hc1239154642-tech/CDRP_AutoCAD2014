@@ -163,6 +163,8 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
     def test_workflow_builds_and_uploads_the_exact_test_candidate(self):
         self.assertIn("runs-on: windows-latest", WORKFLOW)
         self.assertIn("actions/setup-go@v5", WORKFLOW)
+        self.assertIn("cache-dependency-path: source/go.mod", WORKFLOW)
+        self.assertNotIn("cache-dependency-path: source/go.sum", WORKFLOW)
         self.assertIn("actions/setup-python@v5", WORKFLOW)
         self.assertIn("r3/convergence-batch-02", WORKFLOW)
         self.assertIn("./tools/build_windows_portable.ps1", WORKFLOW)

@@ -35,7 +35,7 @@ jobs:
         with:
           go-version-file: source/go.mod
           cache: true
-          cache-dependency-path: source/go.sum
+          cache-dependency-path: source/go.mod
 
       - name: Set up Python x64
         uses: actions/setup-python@v5
