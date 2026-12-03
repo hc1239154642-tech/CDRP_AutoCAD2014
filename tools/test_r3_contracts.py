@@ -46,6 +46,11 @@ class R3ContractTests(unittest.TestCase):
             "[IO.File]::WriteAllBytes($workerTarget, $originalWorker)",
             encoding="utf-8",
         )
+        (tools_dir / "run_l5_host_acceptance.ps1").write_text(
+            "accoreconsole.exe\n/readonly\nGet-SHA256 $dwg\n$snapshotAfter -ne $snapshotBefore\n"
+            "m04_write_allowed = $false\nm06_print_allowed = $false",
+            encoding="utf-8",
+        )
 
     def test_complete_r3_contract_passes(self):
         with tempfile.TemporaryDirectory() as temp:
