@@ -79,16 +79,19 @@ func m06SafeToken(s string) string {
 	return t
 }
 func m06CSVSafe(s string) string {
-	first, _ := utf8.DecodeRuneInString(s)
-	if first == '=' || first == '+' || first == '-' || first == '@' || first == '	' || first == '' || first == '
-' {
+	// Excel and other spreadsheet apps may ignore leading Unicode whitespace
+	// before a formula marker. Prefix the original value, not the trimmed value.
+	trimmed := strings.TrimSpace(s)
+	first, _ := utf8.DecodeRuneInString(trimmed)
+	if first == '=' || first == '+' || first == '-' || first == '@' {
 		return "'" + s
 	}
 	return s
 }
+
 func m06SourceID(s string) string {
 	h := sha256.Sum256([]byte(pathKey(s)))
-	return hex.EncodeToString(h[:4])
+	return hex.EncodeToString(h[:6])
 }
 func m06AppendOnce(s []string, x string) []string {
 	for _, p := range s {
