@@ -116,3 +116,17 @@ R2 adds M03 proxy/Tianzheng read-only diagnostics; M06 PDF structural inspection
 Work mode: `SERIAL_ORCHESTRATION` (one model/toolchain; no independent agents or parallel worktrees claimed). Shared files and public contracts have one writer. Local tests, CI, CAD host tests and output verification remain separate acceptance layers.
 
 **Exit condition:** no release label until all P0 gates are closed, full Go/Python/UI tests pass on the integrated canonical commit, package hashes match its tree, and AutoCAD 2014 host/output evidence is recorded. Until then the branch is development/TEST only.
+
+
+## Batch 01 status correction — 2026-12-03
+
+The original finding table above is a planning snapshot and is stale for two items when evaluated against the current canonical branch head `55cb4ea6dd3d047f788062a59f9e09c6be53809b`:
+
+- **CDRP-R3-001: IMPLEMENTED + SOURCE_TESTED.** `source/core.lsp` checks `DBMOD` before report creation and scan execution. `source/engine_test.go` verifies ordering.
+- **CDRP-R3-002: IMPLEMENTED + SOURCE_TESTED.** `source/core.lsp` extracts subclass/XData metadata, counts proxy bytes, and classifies Tianzheng/AEC/proxy objects read-only. `source/engine_test.go` verifies metadata preservation and helper contracts.
+
+These are not AutoCAD host acceptance. Host status remains `NOT_TESTED`.
+
+The FIX5 source snapshot has been independently extracted and re-tested in an isolated directory. Fresh results: Go tests PASS, vet PASS, race PASS, inline JS syntax PASS, UI copies byte-identical, Windows amd64/386 cross-build PASS with manifest-matching EXE hashes, Chromium mock PASS. Python PDF tests are ENVIRONMENT_BLOCKED because system Python lacks ReportLab; no dependency was installed. FIX5 Portable PyInstaller and native AutoCAD 2014/2018 tests remain NOT_TESTED. The 29-byte embedded PDF worker placeholder remains a confirmed packaging blocker.
+
+See [R3 Batch 01 Source Audit](R3_BATCH_01_SOURCE_AUDIT.md) for exact SHA-256 values, test scope, CI retry evidence, and the next concentrated integration sequence.
