@@ -118,3 +118,12 @@ Added tools/build_windows_portable.ps1. On a Windows x64 build machine it:
 6. Writes a SHA-256 release manifest, then restores the original source placeholder even on failure.
 
 The script has not been executed here: this runtime is not Windows x64 and has no Windows PyInstaller build environment. It is a reproducible build procedure, not evidence that a portable EXE has been produced. The 29-byte placeholder remains in Git.
+
+
+## 10. Exact branch snapshot and latest CI observation
+
+- Source/tool/CI identity manifest: docs/source-manifest-r3-batch05-20261203.json
+- Manifest source commit: a52703a787826987749a63413bf9bceb33733974
+- The subsequent manifest-only commit advances the branch but does not change the pinned source/tool/CI blobs.
+- Latest push and pull-request CI jobs (run IDs 47031806995 and 47031812954) both failed before allocating a runner: runner_id=0, empty runner_name, zero steps. This is an infrastructure gate; no code test was executed.
+- The Windows portable build script is committed but has not been run on Windows. No EXE, installer or release ZIP is claimed.
