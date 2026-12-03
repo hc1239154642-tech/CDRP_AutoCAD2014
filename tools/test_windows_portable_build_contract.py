@@ -9,6 +9,7 @@ BUILD = (ROOT / "tools" / "build_windows_portable.ps1").read_text(encoding="utf-
 WORKFLOW = (ROOT / ".github" / "workflows" / "windows-portable.yml").read_text(encoding="utf-8")
 HOST = (ROOT / "tools" / "run_l5_host_acceptance.ps1").read_text(encoding="utf-8")
 PACKAGE = (ROOT / "tools" / "package_r3_field_test.ps1").read_text(encoding="utf-8")
+RELEASE_WORKFLOW = (ROOT / ".github" / "workflows" / "publish-full-test-package.yml").read_text(encoding="utf-8")
 CI = (ROOT / ".github" / "workflows" / "cdrp-ci.yml").read_text(encoding="utf-8")
 
 
@@ -102,6 +103,22 @@ class WindowsPortableBuildContractTests(unittest.TestCase):
         self.assertIn("'tools/package_r3_field_test.ps1'", WORKFLOW)
         self.assertIn("$shaPath = $zipPath + '.sha256'", PACKAGE)
         self.assertNotIn("\\${{ github.run_id }}", WORKFLOW)
+
+    def test_versioned_full_package_uses_tagged_release_and_sha256_asset(self):
+        self.assertIn("[string] $Version = ''", PACKAGE)
+        self.assertIn("CDRP_AutoCAD2014_v' + $Version + '_FULL.zip'", PACKAGE)
+        self.assertIn("Version must be a semantic version", PACKAGE)
+        self.assertIn("push:", RELEASE_WORKFLOW)
+        self.assertIn("tags:", RELEASE_WORKFLOW)
+        self.assertIn("'v*'", RELEASE_WORKFLOW)
+        self.assertIn("contents: write", RELEASE_WORKFLOW)
+        self.assertIn("-Version $version", RELEASE_WORKFLOW)
+        self.assertIn("CDRP_AutoCAD2014_v$version_FULL.zip", RELEASE_WORKFLOW)
+        self.assertIn("softprops/action-gh-release@v2", RELEASE_WORKFLOW)
+        self.assertIn("prerelease: true", RELEASE_WORKFLOW)
+        self.assertIn("PORTABLE_BUILD_MANIFEST.json", RELEASE_WORKFLOW)
+        self.assertIn(".sha256", RELEASE_WORKFLOW)
+        self.assertIn("INTERNAL_TEST_ONLY_PENDING_LICENSE_REVIEW", RELEASE_WORKFLOW)
 
     def test_build_does_not_mutate_go_source_during_format_check(self):
         self.assertIn("gofmt inspection", BUILD)

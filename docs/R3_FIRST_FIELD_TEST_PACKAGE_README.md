@@ -22,6 +22,16 @@
 - PDF Worker 使用 PyMuPDF 1.26.7（AGPLv3 或商业许可）。在许可审查完成前，本包仅限内部测试，不得公开分发。
 - 如程序出现异常，先保留原始 DWG、日志和证据，不要反复对唯一源文件重试。
 
+## GitHub 版本测试包下载
+
+正式测试候选通过版本标签构建后，会在仓库 Releases 发布资产：
+- `CDRP_AutoCAD2014_v<版本号>_FULL.zip`：完整便携测试包（EXE、Manifest、README、实机清单、证据脚本）。
+- 同名 `.sha256`：ZIP 完整性校验。
+- `CDRP_AutoCAD2014_R3_PORTABLE_x64.exe`：独立 EXE，便于单独下载。
+- `PORTABLE_BUILD_MANIFEST.json`：源码提交、EXE/Worker 哈希、构建与许可门禁。
+
+Release 由 `v*` 语义版本标签触发；只发布预发布版本（Pre-release），不会冒充正式稳定版。构建失败或 Runner 未分配时不会生成 Release 资产。当前 PyMuPDF 许可审查未关闭，包只限私有仓库内部测试，不得公开分发。
+
 ## 本机自行构建（GitHub Runner 不可用时）
 在干净检出的 `r3/convergence-batch-03` 工作树中，使用 Windows PowerShell 5.1 执行：
 

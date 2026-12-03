@@ -44,6 +44,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\package_r3_field_tes
 
 构建失败时不得使用旧版 M04/M06 测试包替代 R3 包。
 
+## GitHub 版本测试包
+
+通过 `vMAJOR.MINOR.PATCH` 版本标签触发 Windows x64 构建后，GitHub Releases 将提供 `CDRP_AutoCAD2014_v<版本号>_FULL.zip`、SHA-256、EXE 和构建 Manifest。该包是内部实机测试候选，不等于正式发布版；必须先完成 Windows 构建、许可门禁及 AutoCAD 2014 实机验收。
+
 ## 实机验收
 
 按 [R3 首轮 AutoCAD 2014 实机验收清单](docs/R3_AUTOCAD2014_FIRST_FIELD_TEST_CHECKLIST.md) 执行。测试包内容与限制见 [测试包说明](docs/R3_FIRST_FIELD_TEST_PACKAGE_README.md)。
