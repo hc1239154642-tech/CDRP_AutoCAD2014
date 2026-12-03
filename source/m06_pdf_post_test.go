@@ -86,9 +86,13 @@ func TestM06PDFPipelineRealSubprocess(t *testing.T) {
 	if !ok { t.Skip("Python runtime unavailable") }
 	if err := probe.Run(); err != nil { t.Skip("PyMuPDF/Pillow unavailable") }
 	dir := t.TempDir()
-	raw, err := os.ReadFile("testdata/a4_fixture.pdf")
-	if err != nil { t.Fatal(err) }
-	if err = os.WriteFile(filepath.Join(dir, "fixture.pdf"), raw, 0600); err != nil { t.Fatal(err) }
+	fixturePath := filepath.Join(dir, "fixture.pdf")
+	createFixture, ok := m06PythonCommand(
+		"import fitz,sys; d=fitz.open(); p=d.new_page(width=210*72/25.4,height=297*72/25.4); p.insert_text((36,36),'A4 fixture'); d.save(sys.argv[1]); d.close()",
+		fixturePath,
+	)
+	if !ok { t.Skip("Python runtime unavailable") }
+	if err := createFixture.Run(); err != nil { t.Skip("PyMuPDF unavailable") }
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	verify, err := m06RunPDFTool(ctx, M06PDFRequest{Action: "verify", Folder: dir, Inputs: []string{"fixture.pdf"}, ExpectedPaper: "A4", ExpectedPages: 1})
