@@ -26,12 +26,21 @@ function ConvertTo-LispString([string] $Value) {
 function Quote-ProcessArgument([string] $Value) {
     return '"' + $Value.Replace('"', '\"') + '"'
 }
+function Test-DWGLock([string] $Path) {
+    $directory = Split-Path -Parent $Path
+    $stem = [IO.Path]::GetFileNameWithoutExtension($Path)
+    foreach ($extension in @('.dwl', '.dwl2')) {
+        if (Test-Path -LiteralPath (Join-Path $directory ($stem + $extension))) { return $true }
+    }
+    return $false
+}
 
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'This acceptance script requires Windows.' }
 $dwg = (Resolve-Path -LiteralPath $DwgPath).Path
 $console = (Resolve-Path -LiteralPath $AccoreConsolePath).Path
 if ([IO.Path]::GetFileName($console) -ine 'accoreconsole.exe') { throw 'Select AutoCAD 2014 accoreconsole.exe.' }
 if (-not (Test-Path -LiteralPath $dwg -PathType Leaf)) { throw 'DWG file not found.' }
+if (Test-DWGLock $dwg) { throw 'DWG is open or has a stale AutoCAD lock file; close AutoCAD and resolve the lock before measuring.' }
 if ([Text.Encoding]::Default.CodePage -ne 936) {
     throw "Windows ANSI code page must be 936 (GBK); current code page is $([Text.Encoding]::Default.CodePage). No CAD process started."
 }
@@ -127,6 +136,7 @@ try {
     }
     $after = Get-SHA256 $dwg
     if ($after -ne $before) { throw 'Original DWG SHA-256 changed during L5 host measurement.' }
+    if (Test-DWGLock $dwg) { throw 'Original DWG acquired an AutoCAD lock during L5 host measurement.' }
     $accepted = $true
 } catch {
     $errorText = $_.Exception.Message
@@ -136,9 +146,11 @@ try {
     if ([string]::IsNullOrWhiteSpace($snapshotAfter) -and (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
         try { $snapshotAfter = Get-SHA256 $snapshot } catch { }
     }
+    $sourceLockPresent = Test-DWGLock $dwg
     $summary = [ordered]@{
         protocol = 'CDRP_L5_HOST_ACCEPTANCE_V1'
-        accepted = $accepted -and ($after -eq $before) -and ($snapshotAfter -eq $snapshotBefore)
+        accepted = $accepted -and ($after -eq $before) -and ($snapshotAfter -eq $snapshotBefore) -and (-not $sourceLockPresent)
+        source_lock_present = $sourceLockPresent
         source_dwg = $dwg
         source_sha256_before = $before
         source_sha256_after = $after
