@@ -96,6 +96,18 @@ def check(root: Path) -> list[str]:
             errors.append("placeholder PDF worker lacks explicit developer-only fallback status")
     if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
         errors.append("UI_index.html and ui/index.html are not byte-identical")
+
+    build_script_path = root / "tools" / "build_windows_portable.ps1"
+    if not build_script_path.is_file():
+        errors.append("missing tools/build_windows_portable.ps1")
+    else:
+        build_script = build_script_path.read_text(encoding="utf-8")
+        for marker in ("PyInstaller==6.22.3", "PyMuPDF==1.26.7", "Pillow==12.3.0",
+                       "CDRP_PDF_BUNDLED_ONLY", "Check-PE $worker 131072",
+                       "go test -count=1 -timeout=180s ./...", "Get-SHA256 $hostExe",
+                       "[IO.File]::WriteAllBytes($workerTarget, $originalWorker)"):
+            if marker not in build_script:
+                errors.append(f"portable build gate missing: {marker}")
     return errors
 
 def main() -> int:
