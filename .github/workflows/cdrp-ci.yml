@@ -113,6 +113,7 @@ jobs:
       - name: Run source reconciliation and R2 contract tests
         run: |
           python -m unittest discover -s tools -p 'test_*.py' -v
+          python -m unittest discover -s tests -p 'test_*.py' -v
           python tools/check_r2_contracts.py
           python tools/check_r3_contracts.py
 
