@@ -174,3 +174,17 @@ func TestL5RectangleProbeRejectsPolylineThickness(t *testing.T) {
 		t.Fatal("rectangle candidate must reject LWPOLYLINE thickness; 2D frame proof cannot accept an extruded polyline")
 	}
 }
+
+
+func TestCheckNoDWGLockRejectsDWLAndDWL2(t *testing.T) {
+	dir := t.TempDir()
+	dwg := filepath.Join(dir, "plan.dwg")
+	if err := os.WriteFile(dwg, []byte("dwg"), 0600); err != nil { t.Fatal(err) }
+	if err := checkNoDWGLock(dwg); err != nil { t.Fatalf("unlocked DWG refused: %v", err) }
+	for _, ext := range []string{".dwl", ".dwl2"} {
+		lock := filepath.Join(dir, "plan"+ext)
+		if err := os.WriteFile(lock, []byte("lock"), 0600); err != nil { t.Fatal(err) }
+		if err := checkNoDWGLock(dwg); err == nil { t.Fatalf("active/stale lock %s was ignored", ext) }
+		if err := os.Remove(lock); err != nil { t.Fatal(err) }
+	}
+}
