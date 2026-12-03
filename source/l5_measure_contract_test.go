@@ -164,3 +164,13 @@ func TestL5SnapshotCleanupRemovesAutoCADSidecars(t *testing.T) {
 		}
 	}
 }
+
+
+func TestL5RectangleProbeRejectsPolylineThickness(t *testing.T) {
+	data, err := os.ReadFile("l5_measure.lsp")
+	if err != nil { t.Fatal(err) }
+	text := string(data)
+	if !strings.Contains(text, "(cdrp:l5-g ed 39 0.0)") {
+		t.Fatal("rectangle candidate must reject LWPOLYLINE thickness; 2D frame proof cannot accept an extruded polyline")
+	}
+}
