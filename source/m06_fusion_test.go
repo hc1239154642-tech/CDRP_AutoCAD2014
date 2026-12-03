@@ -151,3 +151,20 @@ func TestM06CSVFormulaNeutralizationIgnoresLeadingWhitespace(t *testing.T) {
 		}
 	}
 }
+
+
+func TestM06ManifestSerializesAgainstActiveCADMutation(t *testing.T) {
+	app := newAppServer("secret", "")
+	app.busy = true
+	body := `{"sources":["C:/not-imported.dwg"]}`
+	req := httptest.NewRequest("POST", "/api/m06-fusion-plan", strings.NewReader(body))
+	req.Header.Set("X-CDRP-Key", "secret")
+	res := httptest.NewRecorder()
+	app.route().ServeHTTP(res, req)
+	if res.Code != 409 {
+		t.Fatalf("M06 manifest must not overlap active CAD mutation: %d %s", res.Code, res.Body.String())
+	}
+	if !app.busy {
+		t.Fatal("M06 manifest incorrectly cleared another job's busy flag")
+	}
+}
