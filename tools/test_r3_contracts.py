@@ -19,16 +19,16 @@ class R3ContractTests(unittest.TestCase):
                 "/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan",
                 "/api/m06-cross-audit", "/api/m06-pdf-tool", "/api/m06-pdf-process")),
             "engine.go": 'mode == "MEASURE"\nrunFunc = "cdrp:l5-run"\nargs = append(args, "/readonly")',
-            "l5_measure.go": "func makeL5StagingCopy() { os.CreateTemp() }\nshaFile(src)\ncopied != before\nsnapshotBefore\nsnapshotAfter\nsnapshotErr",
+            "l5_measure.go": "func makeL5StagingCopy() { os.CreateTemp() }\nshaFile(src)\ncopied != before\nsnapshotBefore\nsnapshotAfter\nsnapshotErr\nfunc checkNoDWGLock\n.dwl2",
             "l5_measure.lsp": '(getvar "DBMOD")\n(open logfile "w")\n(cdrp:l5-g ed 39 0.0)',
             "l5_measure_http.go": "context.WithTimeout\nM04WriteAllowed\nM06PrintAllowed",
             "l5_geometry.go": 'l5Papers = []string{"A2+0.5", "891, 420"}\n0.005\n0.0125',
             "m04_alignment.go": "func m04Calculate()\nCANDIDATE_NOT_EXECUTABLE\nm04Hausdorff\nm04UnitsMM",
-            "m04_alignment_http.go": "pathKey(source) == pathKey(target)\na.busy = true\ndefer func()\nshaFile(source)\nshaFile(target)",
+            "m04_alignment_http.go": "pathKey(source) == pathKey(target)\na.busy = true\ndefer func()\nshaFile(source)\nshaFile(target)\ncheckNoDWGLock(source)\ncheckNoDWGLock(target)",
             "m06_fusion.go": 'A2+0.5\n891, 420\n0.005\n0.0125\nm06CSVSafe\nm06SortRows\nM06PrintAllowed: false\nM04WriteAllowed: false',
-            "m06_fusion_http.go": "a.busy = true\ndefer func()\nshaFile(audit.Source)\nm06BuildManifest",
+            "m06_fusion_http.go": "a.busy = true\ndefer func()\nshaFile(audit.Source)\nm06BuildManifest\ncheckNoDWGLock(audit.Source)",
             "m06_cross_audit.go": "func m06CrossAudit\nm06PDFInfo\nCAD_PDF_PROVENANCE_UNVERIFIED\nHumanVisualApproved: false\nCadWindowVerified: false\nXrefFoundAtVerified: false\nPrintCalls: 0\nApproved: 0",
-            "m06_cross_http.go": "a.busy = true\ncontext.WithTimeout\nm06CrossAudit\nshaFile(audit.Source)",
+            "m06_cross_http.go": "a.busy = true\ncontext.WithTimeout\nm06CrossAudit\nshaFile(audit.Source)\ncheckNoDWGLock(audit.Source)",
             "m06_pdf_post.go": "//go:embed m06_pdf_pipeline.py\nm06ValidatePDFRequest\nCDRP_PDF_BUNDLED_ONLY\nm06HasBundledWorker",
             "m06_pdf_pipeline.py": '"A2+0.5": (420, 891)\nos.link\ncad_window_verified\nprint_quality_accepted',
             "m06_pdf_embedded.go": "len(m06BundledWorker) > 128*1024\nWindows portable PDF worker is not embedded\nDEVELOPER_EXTERNAL_PYTHON",
@@ -47,7 +47,7 @@ class R3ContractTests(unittest.TestCase):
             encoding="utf-8",
         )
         (tools_dir / "run_l5_host_acceptance.ps1").write_text(
-            "accoreconsole.exe\n/readonly\nGet-SHA256 $dwg\n$snapshotAfter -ne $snapshotBefore\n"
+            "accoreconsole.exe\n/readonly\nGet-SHA256 $dwg\n$snapshotAfter -ne $snapshotBefore\nTest-DWGLock\n"
             "m04_write_allowed = $false\nm06_print_allowed = $false",
             encoding="utf-8",
         )
