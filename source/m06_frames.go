@@ -16,7 +16,10 @@ type modelFrame struct {
 	MaxX   float64 `json:"max_x"`
 	MaxY   float64 `json:"max_y"`
 	Units  string  `json:"units"`
-	Paper  string  `json:"paper"`
+	Paper              string  `json:"paper"`
+	AABBLongAxis       string  `json:"aabb_long_axis"`
+	AxisEvidence       string  `json:"axis_evidence"`
+	OrientationVerified bool   `json:"orientation_verified"`
 }
 
 func parseModelFrame(parts []string) (modelFrame, bool) {
@@ -40,7 +43,11 @@ func parseModelFrame(parts []string) (modelFrame, bool) {
 		return frame, false
 	}
 	if mm := frameUnitMM(frame.Units); mm > 0 {
-		frame.Paper = matchFramePaper(width*mm, height*mm)
+		match := classifyFramePaper(width*mm, height*mm)
+		frame.Paper = match.Paper
+		frame.AABBLongAxis = match.AABBLongAxis
+		frame.AxisEvidence = match.AxisEvidence
+		frame.OrientationVerified = match.OrientationVerified
 	}
 	return frame, true
 }
@@ -61,8 +68,28 @@ func frameUnitMM(unit string) float64 {
 	return 0
 }
 
-func matchFramePaper(width, height float64) string {
+type framePaperMatch struct {
+	Paper               string
+	AABBLongAxis        string
+	AxisEvidence        string
+	OrientationVerified bool
+}
+
+// classifyFramePaper reports paper size and the long axis of the supplied
+// world-axis-aligned bounding box. It deliberately does NOT claim the source
+// CAD frame's local extension axis or orientation: the current FRAME protocol
+// carries extents only, not ordered local vertices or an OCS transform.
+func classifyFramePaper(width, height float64) framePaperMatch {
+	match := framePaperMatch{AxisEvidence: "WORLD_AABB_ONLY", OrientationVerified: false}
+	if !isFinite(width) || !isFinite(height) || width <= 0 || height <= 0 {
+		return match
+	}
 	long, short := math.Max(width, height), math.Min(width, height)
+	if width >= height {
+		match.AABBLongAxis = "WORLD_X"
+	} else {
+		match.AABBLongAxis = "WORLD_Y"
+	}
 	for _, base := range []struct {
 		name        string
 		long, short float64
@@ -78,12 +105,18 @@ func matchFramePaper(width, height float64) string {
 				continue
 			}
 			if q == 0 {
-				return base.name
+				match.Paper = base.name
+				return match
 			}
-			return base.name + "+" + strconv.FormatFloat(float64(q)/4, 'f', -1, 64)
+			match.Paper = base.name + "+" + strconv.FormatFloat(float64(q)/4, 'f', -1, 64)
+			return match
 		}
 	}
-	return ""
+	return match
+}
+
+func matchFramePaper(width, height float64) string {
+	return classifyFramePaper(width, height).Paper
 }
 
 func sortModelFrames(frames []modelFrame) []modelFrame {
