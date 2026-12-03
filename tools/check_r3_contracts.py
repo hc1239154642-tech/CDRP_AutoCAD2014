@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Fail-closed source contract gate for the R3 L5 -> M04 -> M06 chain."""
+from __future__ import annotations
+import argparse
+from pathlib import Path
+
+def check(root: Path) -> list[str]:
+    source = root / "source"
+    required = [
+        "main.go", "server.go", "engine.go", "l5_measure.go", "l5_measure.lsp",
+        "l5_measure_http.go", "l5_geometry.go", "m04_alignment.go",
+        "m04_alignment_http.go", "m06_fusion.go", "m06_fusion_http.go",
+        "UI_index.html", "ui/index.html",
+    ]
+    missing = [name for name in required if not (source / name).is_file()]
+    if missing:
+        return ["missing R3 source files: " + ", ".join(missing)]
+    def read(name: str) -> str:
+        return (source / name).read_text(encoding="utf-8")
+    main, server, engine = read("main.go"), read("server.go"), read("engine.go")
+    l5go, l5lsp, l5http = read("l5_measure.go"), read("l5_measure.lsp"), read("l5_measure_http.go")
+    geometry, m04, m04http = read("l5_geometry.go"), read("m04_alignment.go"), read("m04_alignment_http.go")
+    m06, m06http, ui = read("m06_fusion.go"), read("m06_fusion_http.go"), read("UI_index.html")
+    errors: list[str] = []
+    for marker in ("l5_measure.lsp", "app.l5core = l5core"):
+        if marker not in main:
+            errors.append(f"main.go missing L5 startup/embed contract: {marker}")
+    for route in ("/api/l5-measure", "/api/m04-measured", "/api/m04-align-preview", "/api/m06-fusion-plan"):
+        if f'mux.HandleFunc("{route}"' not in server:
+            errors.append(f"server.go missing R3 route {route}")
+    for marker in ('mode == "MEASURE"', 'runFunc = "cdrp:l5-run"', '"/readonly"'):
+        if marker not in engine:
+            errors.append(f"engine.go missing read-only MEASURE contract: {marker}")
+    for marker in ("func makeL5StagingCopy", "os.CreateTemp", "shaFile(src)", "copied != before"):
+        if marker not in l5go:
+            errors.append(f"l5_measure.go missing snapshot integrity contract: {marker}")
+    dbmod, report_open = l5lsp.find('(getvar "DBMOD")'), l5lsp.find("(open logfile")
+    if dbmod < 0 or report_open < 0 or dbmod > report_open:
+        errors.append("L5 AutoLISP must reject DBMOD before opening/truncating its report")
+    for forbidden in ("(command ", "(vl-cmdf ", "(entmod ", "(entdel ", "(entmake ", "(vla-save ", "(vla-move ", "(vla-put-"):
+        if forbidden in l5lsp.lower():
+            errors.append(f"L5 AutoLISP contains forbidden mutation primitive: {forbidden}")
+    if "(cdrp:l5-g ed 39 0.0)" not in l5lsp:
+        errors.append("L5 rectangle probe must reject non-zero LWPOLYLINE thickness")
+    if "context.WithTimeout" not in l5http or "M04WriteAllowed" not in l5http or "M06PrintAllowed" not in l5http:
+        errors.append("L5 HTTP route missing timeout or explicit permission-denial checks")
+    for marker in ("func m04Calculate", "CANDIDATE_NOT_EXECUTABLE", "m04Hausdorff", "m04UnitsMM"):
+        if marker not in m04:
+            errors.append(f"M04 preview missing geometry/residual contract: {marker}")
+    for marker in ("pathKey(source) == pathKey(target)", "a.busy = true", "defer func()", "shaFile(source)", "shaFile(target)"):
+        if marker not in m04http:
+            errors.append(f"M04 HTTP route missing same-file/serialization/hash guard: {marker}")
+    for marker in ("A2+0.5", "891, 420", "0.005", "0.0125", "m06CSVSafe", "m06SortRows"):
+        if marker not in m06 and marker not in geometry:
+            errors.append(f"M06 fusion missing paper/order/CSV contract: {marker}")
+    for marker in ("a.busy = true", "defer func()", "shaFile(audit.Source)", "m06BuildManifest"):
+        if marker not in m06http:
+            errors.append(f"M06 HTTP route missing serialization/hash/manifest contract: {marker}")
+    if "M06PrintAllowed: false" not in m06 or "M04WriteAllowed: false" not in m06:
+        errors.append("M06 manifest must hard-code write and print permissions false")
+    if any(marker in m06 for marker in ("exec.Command", "os/exec", "(command ", "-PLOT")):
+        errors.append("M06 fusion manifest must remain a no-print/no-process planning layer")
+    for marker in ("m04PopulateSourceInserts", "m04PopulateTargetBlocks", "m04GeometryEvidence",
+                   "previewM04Alignment", "buildM06FusionManifest", "downloadM06FusionCSV"):
+        if marker not in ui:
+            errors.append(f"UI missing integrated R3 control: {marker}")
+    if (source / "UI_index.html").read_bytes() != (source / "ui" / "index.html").read_bytes():
+        errors.append("UI_index.html and ui/index.html are not byte-identical")
+    return errors
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    errors = check(args.root)
+    if errors:
+        for error in errors:
+            print("FAIL:", error)
+        return 1
+    print("PASS: R3 L5 read-only, M04 alignment preview, M06 manifest and UI contracts preserved")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
